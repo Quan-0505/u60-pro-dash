@@ -217,7 +217,12 @@ export component Screen inherits Window {
     callback accent(string);
     callback set-brightness(int);
     callback cycle-sleep;
+    in-out property <bool> power-menu-visible: false;
+    in-out property <string> power-menu-status: "";
     callback power;
+    callback power-long;
+    callback power-action(string);
+    callback power-menu-cancel;
     callback activity;
     callback scenario;
     callback exit;
@@ -734,6 +739,37 @@ export component Screen inherits Window {
             backspace => { root.pin-backspace(); }
             submit => { root.pin-submit(); }
             cancel => { root.pin-cancel(); }
+        }
+        if root.power-menu-visible: AmbientBackground {
+            width: parent.width; height: parent.height;
+            TouchArea { }
+            GlassPanel { x: 8px; y: 8px; width: 304px; height: 406px; }
+            Rectangle { x: 20px; y: 20px; width: 3px; height: 20px; border-radius: 1.5px; background: Palette.accent; }
+            Label { x: 32px; y: 12px; width: 264px; height: 36px; text: @tr("电源选项"); font-size: 22px; font-weight: 650; }
+            if root.power-menu-status == "": VerticalLayout {
+                x: 12px; y: 68px; width: 296px; spacing: 12px;
+                MenuRow {
+                    title: @tr("关机");
+                    subtitle: @tr("安全关闭设备电源");
+                    tag: "OFF";
+                    clicked => { root.power-action("poweroff"); }
+                }
+                MenuRow {
+                    title: @tr("重启设备");
+                    subtitle: @tr("重新启动路由器");
+                    tag: "REBOOT";
+                    clicked => { root.power-action("reboot"); }
+                }
+            }
+            if root.power-menu-status != "": Paragraph {
+                x: 24px; y: 180px; width: 272px; text: root.power-menu-status; font-size: 18px;
+            }
+            TapButton {
+                x: 12px; y: 424px; width: 296px; height: 44px;
+                text: @tr("取消");
+                interactive: root.power-menu-status == "";
+                clicked => { root.power-menu-cancel(); }
+            }
         }
         if root.asleep: Rectangle {
             width: parent.width; height: parent.height; background: #000000;

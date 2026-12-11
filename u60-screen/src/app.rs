@@ -1385,12 +1385,13 @@ impl App {
                     if let Some($u) = weak.upgrade() {
                         let mut $s = state.borrow_mut();
                         if ($s.security.locked || $s.security.mode != crate::security::Mode::Hold)
-                            && !matches!(stringify!($method), "on_power" | "on_activity" | "on_hold_start" | "on_hold_tick" | "on_hold_end" | "on_hold_cancel" | "on_swipe_unlock" | "on_pin_digit" | "on_pin_backspace" | "on_pin_submit" | "on_pin_cancel" | "on_pin_key") {
+                            && !matches!(stringify!($method), "on_power" | "on_power_long" | "on_power_action" | "on_power_menu_cancel" | "on_activity" | "on_hold_start" | "on_hold_tick" | "on_hold_end" | "on_hold_cancel" | "on_swipe_unlock" | "on_pin_digit" | "on_pin_backspace" | "on_pin_submit" | "on_pin_cancel" | "on_pin_key") {
                             return;
                         }
-                        if $u.get_editor_visible() && !matches!(stringify!($method), "on_power" | "on_activity" | "on_editor_submit" | "on_editor_cancel") { return; }
-                        if $u.get_choice_visible() && !matches!(stringify!($method), "on_power" | "on_activity" | "on_choose" | "on_choice_cancel") { return; }
-                        if $u.get_confirm_visible() && !matches!(stringify!($method), "on_power" | "on_activity" | "on_confirm_accept" | "on_confirm_cancel" | "on_edit" | "on_editor_submit" | "on_editor_cancel") { return; }
+                        if $u.get_power_menu_visible() && !matches!(stringify!($method), "on_power" | "on_power_long" | "on_power_action" | "on_power_menu_cancel" | "on_activity") { return; }
+                        if $u.get_editor_visible() && !matches!(stringify!($method), "on_power" | "on_power_long" | "on_activity" | "on_editor_submit" | "on_editor_cancel") { return; }
+                        if $u.get_choice_visible() && !matches!(stringify!($method), "on_power" | "on_power_long" | "on_activity" | "on_choose" | "on_choice_cancel") { return; }
+                        if $u.get_confirm_visible() && !matches!(stringify!($method), "on_power" | "on_power_long" | "on_activity" | "on_confirm_accept" | "on_confirm_cancel" | "on_edit" | "on_editor_submit" | "on_editor_cancel") { return; }
                         $s.last_input = Instant::now();
                         $body
                         $s.sync_security(&$u);
@@ -1873,11 +1874,65 @@ impl App {
             s.persist(&u);
         });
         bind!(on_power, |s, u| {
+            if u.get_power_menu_visible() {
+                if u.get_power_menu_status().is_empty() {
+                    u.set_power_menu_visible(false);
+                }
+                return;
+            }
             if !u.get_asleep() {
                 s.security.lock();
                 s.features.suspend();
             }
             u.set_asleep(!u.get_asleep());
+        });
+        bind!(on_power_long, |_s, u| {
+            if u.get_asleep() {
+                u.set_asleep(false);
+            }
+            if u.get_power_menu_status().is_empty() {
+                u.set_power_menu_visible(true);
+            }
+        });
+        bind!(on_power_menu_cancel, |_s, u| {
+            if u.get_power_menu_status().is_empty() {
+                u.set_power_menu_visible(false);
+            }
+        });
+        bind!(on_power_action, |_s, u, action| {
+            if !u.get_power_menu_visible() || !u.get_power_menu_status().is_empty() {
+                return;
+            }
+            let is_reboot = match action.as_str() {
+                "poweroff" => false,
+                "reboot" => true,
+                _ => return,
+            };
+            u.set_power_menu_status(
+                crate::i18n::tr(if is_reboot { "正在重启…" } else { "正在关机…" }).into(),
+            );
+            if u.get_demo() {
+                return;
+            }
+            std::thread::spawn(move || {
+                let (ubus_method, fallback_cmd) = if is_reboot {
+                    ("device_reboot", "/sbin/reboot")
+                } else {
+                    ("device_poweroff", "/sbin/poweroff")
+                };
+                let ok = std::process::Command::new("ubus")
+                    .args([
+                        "call",
+                        "zwrt_mc.device.manager",
+                        ubus_method,
+                        r#"{"moduleName":"devui"}"#,
+                    ])
+                    .status()
+                    .is_ok_and(|st| st.success());
+                if !ok {
+                    let _ = std::process::Command::new(fallback_cmd).status();
+                }
+            });
         });
         bind!(on_hold_start, |s, _u| {
             s.security.hold_start();

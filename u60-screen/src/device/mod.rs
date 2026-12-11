@@ -90,6 +90,8 @@ pub fn run(
             // Cap waits for signal/deadline response. No fixed-rate redraw while idle.
             let timeout = if app.ui.window().has_active_animations() {
                 Duration::from_millis(16)
+            } else if inputs.power_held() {
+                deadline.min(Duration::from_millis(100))
             } else {
                 deadline.min(Duration::from_millis(500))
             };
@@ -101,6 +103,9 @@ pub fn run(
             match event {
                 input::Input::Power => {
                     app.ui.invoke_power();
+                }
+                input::Input::PowerLong => {
+                    app.ui.invoke_power_long();
                 }
                 input::Input::CancelPointer => {
                     window.dispatch_event(WindowEvent::PointerMoved {

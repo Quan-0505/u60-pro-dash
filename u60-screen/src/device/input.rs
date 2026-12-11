@@ -50,6 +50,7 @@ impl Calibration {
 struct PowerKey {
     device: RawDevice,
     pressed: Option<Instant>,
+    long_fired: bool,
 }
 pub struct Inputs {
     touch: RawDevice,
@@ -67,6 +68,7 @@ pub enum Input {
     Pointer(WindowEvent),
     CancelPointer,
     Power,
+    PowerLong,
 }
 fn open(path: &Path) -> Result<RawDevice> {
     let file = OpenOptions::new()
@@ -104,6 +106,7 @@ impl Inputs {
                 power.push(PowerKey {
                     device,
                     pressed: None,
+                    long_fired: false,
                 });
             }
         }
@@ -178,6 +181,12 @@ impl Inputs {
             dropped: false,
             mt,
         })
+    }
+
+    pub fn power_held(&self) -> bool {
+        self.power
+            .iter()
+            .any(|p| p.pressed.is_some() && !p.long_fired)
     }
 
     pub fn wait(&self, timeout: Duration) -> Result<()> {
@@ -274,19 +283,36 @@ impl Inputs {
                 match event.destructure() {
                     EventSummary::Key(_, Key::KEY_POWER, 1) => {
                         power.pressed = Some(Instant::now());
+                        power.long_fired = false;
                     }
                     EventSummary::Key(_, Key::KEY_POWER, 0) => {
-                        if power
-                            .pressed
-                            .take()
-                            .is_some_and(|time| time.elapsed() < Duration::from_millis(900))
+                        let fired = power.long_fired;
+                        power.long_fired = false;
+                        if !fired
+                            && power
+                                .pressed
+                                .take()
+                                .is_some_and(|time| time.elapsed() < Duration::from_millis(900))
                         {
                             output.push(Input::Power);
+                        } else {
+                            power.pressed = None;
                         }
                     }
-                    EventSummary::Synchronization(_, Syn::SYN_DROPPED, _) => power.pressed = None,
+                    EventSummary::Synchronization(_, Syn::SYN_DROPPED, _) => {
+                        power.pressed = None;
+                        power.long_fired = false;
+                    }
                     _ => {}
                 }
+            }
+            if !power.long_fired
+                && power
+                    .pressed
+                    .is_some_and(|time| time.elapsed() >= Duration::from_millis(1500))
+            {
+                power.long_fired = true;
+                output.push(Input::PowerLong);
             }
         }
         Ok(output)
