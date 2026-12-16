@@ -1,0 +1,24 @@
+# Source only. Keep local observations and credentials outside the repository.
+**/evidence/
+**/preview/
+**/backup/
+**/backups/
+**/rollback/
+**/dist/
+**/node_modules/
+**/target/
+*.pem
+*.key
+*.p12
+*.pfx
+*.env
+*.log
+*.jsonl
+*.tar
+*.gz
+*.zip
+*.local
+*.local.*
+*.private.*
+*.state
+*.tsbuildinfo

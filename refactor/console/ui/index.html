@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenU60 · M7 网络中心</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/review.css">
+<script src="/chart.js" defer></script><script src="/peers.js" defer></script>
+<script src="/incidents.js" defer></script><script src="/timeline.js" defer></script>
+<script src="/health.js" defer></script><script src="/paths.js" defer></script>
+<script src="/rounds.js" defer></script><script src="/state.js" defer></script>
+<script src="/attribution.js" defer></script><script src="/review.js" defer></script><script src="/reviewPanel.js" defer></script>
+<script src="/panels.js" defer></script><script src="/app.js" defer></script>
+</head>
+<body>
+<div id="desk">
+<header><div class="wrap top">
+  <div class="brand"><img src="/icon.svg" width="37" height="37" alt=""><b>OpenU60</b><span>网络中心 · M7</span></div>
+  <nav aria-label="切换视图">
+    <button data-page="live" aria-current="page">实时概览</button>
+    <button data-page="peers">对端与保活</button>
+    <button data-page="timeline">事件时间线</button>
+    <button data-page="replay">故障回放</button>
+    <button data-page="manage">管理与保护</button>
+  </nav>
+  <div class="gate"><span class="role" id="role">连接中</span>
+    <button class="ghost" id="lock" title="清除当前窗口并关闭 SSH 会话"><svg viewBox="0 0 20 20"><path d="M7 8V6a4 4 0 0 1 8 0v2M4 8h12v10H4zM10 12v2"/></svg>锁定</button>
+  </div>
+</div></header>
+<main class="wrap">
+<div id="notice" role="alert" hidden></div>
+<div class="heading">
+  <div><div class="eyebrow"><span id="stateDot" class="dot neutral"></span>ZTE U60 PRO <i></i> <span id="sampleAt">正在核实设备身份</span></div>
+    <h1 id="title">正在读取网络状态</h1>
+  </div>
+  <div class="tools"><span id="fresh" class="badge">等待读数</span>
+    <button id="refresh" class="button"><svg viewBox="0 0 20 20"><path d="M17 3v5h-5M17 8a7 7 0 1 0-.6 5"/></svg>刷新</button>
+  </div>
+</div>
+<div id="busy" class="card empty">通过已信任的 SSH 连接读取设备，只显示汇总数据。</div>
+<div id="content" hidden>
+<section id="live">
+  <div id="stats" class="stats"></div>
+  <div role="navigation" class="quick" aria-label="网络状态快捷入口">
+    <button data-section="quality">三地路径</button>
+    <button data-section="review6">线路回顾</button>
+    <button data-section="serviceLive">业务健康</button>
+    <button data-section="timeline">事件归并</button>
+    <button data-section="sources5">数据与权限</button>
+  </div>
+  <div id="callouts" aria-live="polite"></div><button class="liveLogLink" id="logLink"><span>代理采集与网络事件</span><span>查看时间线 ↗</span></button>
+  <div class="split">
+    <article class="card mesh">
+      <div class="cap"><h2>三地互联</h2><span id="guard"></span></div>
+      <div id="sites"></div>
+      <p class="foot">显示设备探测的样本年龄。握手时间只作参考。<button class="text" data-section="quality">查看分站实收与切换 ↗</button></p>
+    </article>
+    <article class="card trend">
+      <div class="cap"><h2>蜂窝流量</h2><button class="text" id="historyLink">查看回放 ↗</button></div>
+      <div class="legend"><span class="down">下行</span><span class="up">上行</span><span id="rateWindow">最近 1 小时</span></div>
+      <div id="miniChart"></div>
+      <p class="foot" id="trendTip"></p>
+    </article>
+  </div>
+  <article class="card" id="review6" tabindex="-1" aria-labelledby="reviewTitle">
+    <div class="cap"><h2 id="reviewTitle">线路回顾</h2>
+      <div class="segments" role="group" aria-label="线路回顾时间范围">
+        <button data-r6-hour="1" aria-pressed="false">1 小时</button>
+        <button data-r6-hour="6" aria-pressed="false">6 小时</button>
+        <button data-r6-hour="24" aria-pressed="true">24 小时</button>
+        <button data-r6-hour="48" aria-pressed="false">48 小时</button>
+      </div>
+    </div>
+    <div id="reviewBody"><p class="empty">正在核对分钟记录</p></div>
+  </article>
+  <article class="card business" id="serviceLive">
+    <div class="cap"><h2>代理与业务</h2><div class="actions">
+      <button class="button" id="local" data-op>读取本机连接</button><button class="primary" id="probe" data-op>检测三个服务</button>
+    </div></div>
+    <div id="healthLayers" class="layers"></div>
+    <p id="bizTip" class="sub"></p><div id="biz"></div>
+    <p class="foot">连接进展与目标响应分别判定。各组可能共用同一条连接。手动检测经当前代理请求，不使用账号或切换节点。</p>
+  </article>
+  <article class="card" id="quality">
+    <div class="cap"><h2>三地路径质量</h2><button class="text" data-section="replay">核对分钟记录 ↗</button></div>
+    <div id="qualityList"></div><p class="foot" id="qualityTip"></p>
+    <p class="foot">实收为两次同一 WG 对端计数之差，含协议流量。TS 没有分站接收计数。零增量和旧握手都不能单独证明断网。</p>
+  </article>
+  <article class="card" id="proof"><div class="cap"><h2>异常归因依据</h2><button class="text" id="toPeers">对端与保活 ↗</button></div><div id="metrics" class="metrics"></div></article>
+</section>
+<section id="peers" hidden>
+  <div id="peerMissing" class="card empty" role="status">正在读取 WireGuard 对端。</div>
+  <div id="peerBody" hidden>
+    <article class="card peerTop">
+      <div class="cap"><h2>移动对端</h2><span id="mode41"></span></div>
+      <div id="mobiles"></div>
+      <p class="foot" id="policy41"></p>
+    </article>
+    <article class="card">
+      <div class="cap"><h2>三地主链路</h2><span class="sub" id="guard41"></span></div>
+      <div id="fixed41" class="peerFixed"></div>
+      <p class="foot">按需策略只处理 E5 和 F50。5.1 与两个移动对端共用 wg-u60，3.1 和 4.1 使用 wg_u60。</p>
+    </article>
+    <article class="card">
+      <div class="cap">
+        <h2>接口丢弃归因</h2>
+        <div class="segments" aria-label="丢弃统计范围" id="peerRanges">
+          <button data-hours="1" aria-pressed="true">1 小时</button><button data-hours="6" aria-pressed="false">6 小时</button>
+          <button data-hours="24" aria-pressed="false">24 小时</button><button data-hours="48" aria-pressed="false">48 小时</button>
+        </div>
+      </div>
+      <div id="peerMetrics" class="metrics"></div>
+      <div id="peerPeriod" class="foot"></div>
+      <div id="peerEvents"></div>
+      <div class="peerPager" id="peerPager" hidden><button id="peerPrev" class="button">更新记录</button><span class="sub" id="peerPage"></span><button id="peerNext" class="button">更早记录</button></div>
+      <details id="peerExplain">
+        <summary>这些计数怎么读</summary>
+        <p>每 4 秒核对一次接口计数和五个对端。仅在共享接口新增 1 次发送丢弃、三地和保护状态正常、移动对端连续出现至少 20 次符合握手大小的发送，随后约 12 秒内只有一个候选停止重试时，才标成“疑似”。</p>
+        <p>计数来自接口，无法证明哪一包属于哪台设备。证据不足、重叠或混合错误保留为“未归因”。采样空档不补算。仅在 M4 分钟增量与对端事件数量相符、采样区间唯一相交时标记为相符。两套采样时钟可能跨分钟，此时“邻分钟”可跳到相邻的原始记录。</p>
+        <p id="raw41"></p>
+      </details>
+    </article>
+  </div>
+</section>
+<section id="timeline" hidden>
+  <div id="logMissing" class="card empty" role="status">正在核对当前采样与设备存档…</div>
+  <div id="logBody" hidden>
+    <article class="card diagnosis">
+      <div class="cap"><h2>代理采集</h2><span id="readMark" class="badge"></span></div>
+      <div id="sourceCells"></div>
+      <div class="captureLine"><p id="sourceNote" class="sub"></p><button class="text" id="recentCapture" hidden>定位最近一次采集异常 ↗</button></div>
+      <div class="flowStrip" id="liveFlows"></div>
+      <p class="foot">连接进展只统计相邻快照中的下行变化。没有新增流量也可能是空闲。<button class="text" id="jumpServices">查看业务验证 ↗</button></p>
+    </article>
+    <article class="card logCard">
+      <div class="cap"><h2>网络事件 <small id="logTotal"></small></h2>
+        <div class="segments" aria-label="显示时间范围" id="logSpans">
+          <button data-logspan="1" aria-pressed="false">1 小时</button>
+          <button data-logspan="6" aria-pressed="true">6 小时</button>
+          <button data-logspan="24" aria-pressed="false">24 小时</button>
+          <button data-logspan="48" aria-pressed="false">48 小时</button>
+        </div>
+      </div>
+      <div class="incidentBar">
+        <div class="segments" aria-label="事件视图">
+          <button data-mode="group" aria-pressed="true">归并事件</button>
+          <button data-mode="raw" aria-pressed="false">原始记录</button>
+        </div>
+        <button class="text" id="captureOnly">采集异常</button>
+      </div>
+      <div class="logTools">
+        <div id="logKinds" aria-label="事件分类">
+          <button data-group="all" aria-pressed="true">全部</button>
+          <button data-group="proxy" aria-pressed="false">代理与业务</button>
+          <button data-group="sites" aria-pressed="false">三地互联</button>
+          <button data-group="mobile" aria-pressed="false">移动对端</button>
+          <button data-group="drops" aria-pressed="false">丢弃</button>
+          <button data-group="system" aria-pressed="false">网络与采集</button>
+        </div>
+        <label>对象 <select id="logRole" aria-label="筛选对象"><option value="any">全部对象</option>
+        <option value="e5">E5</option><option value="f50">F50</option>
+        <option value="3">3.1</option><option value="4">4.1</option><option value="5">5.1</option>
+        <option value="ai">AI 接口</option><option value="general">Google</option><option value="tg">Telegram</option></select></label>
+      </div>
+      <div class="eventsGrid">
+        <div class="logLeft"><div id="logList"></div>
+         <div class="logPager"><button class="button" id="logPrev">较新记录</button><span id="logPage"></span><button class="button" id="logNext">较早记录</button></div>
+        </div>
+        <div id="logInfo" tabindex="-1" aria-label="事件详情与相邻记录"></div>
+      </div>
+      <p id="logSync" class="foot"></p>
+      <p class="foot">先按对象和异常类型配对，再核对上下游的开始与恢复记录。选中事件可查看全部原始观测，包括跨出所选时段的同一段记录。观测间隔不代表断网时长。</p>
+    </article>
+  </div>
+</section>
+<section id="replay" hidden>
+  <div class="card empty" id="replayMissing" role="status">暂时没有可核实的分钟记录，已隐藏上次回放。</div>
+  <div id="replayData" hidden>
+  <article class="card">
+    <div class="cap"><h2 id="historyTitle">历史观测</h2>
+      <div class="segments" id="ranges" aria-label="时间范围">
+        <button data-span="1" aria-pressed="true">1 小时</button><button data-span="6" aria-pressed="false">6 小时</button>
+        <button data-span="24" aria-pressed="false">24 小时</button><button data-span="day" aria-pressed="false">昨天</button>
+        <button data-span="48" aria-pressed="false">48 小时</button>
+      </div>
+    </div>
+    <div id="rangeText" class="sub"></div>
+    <div class="legend"><span class="down">下行峰值</span><span class="up">上行峰值</span><span class="watch">出现异常</span><span class="absent">未采集</span></div>
+    <div id="chart"></div>
+    <div class="scrub"><button id="prev" class="button" aria-label="上一个有记录的分钟">‹</button>
+      <input type="range" id="cursor" min="0" max="0" value="0" step="1" aria-label="选择回放分钟">
+      <button id="next" class="button" aria-label="下一个有记录的分钟">›</button></div>
+  </article>
+  <div class="split replay">
+    <article class="card">
+      <div class="cap"><h2>事件记录</h2><span id="eventCount" class="badge"></span></div>
+      <div id="events"></div>
+    </article>
+    <article class="card">
+      <div class="cap"><h2 id="moment">分钟详情</h2><button class="text" id="latest">最近一条</button></div>
+      <div id="record"></div><p class="foot" id="minute41"></p>
+      <div class="r6-return"><button id="back6" class="text" hidden>← 返回线路回顾</button><button id="journalMinute" class="text" hidden>查看该分钟事件 ↗</button></div>
+    </article>
+  </div>
+  <p class="foot">采样间隔约 10 秒。只比较连续观测，空档不推断正常或恢复。历史按分钟汇总，峰值取采样区间的平均速率。</p>
+  </div>
+</section>
+<section id="manage" hidden>
+  <article class="card" id="sources5">
+    <div class="cap"><h2>数据与权限</h2><span class="badge info">M5 · 版本 1</span></div>
+    <div id="clocks5" class="layers"></div>
+    <div id="rights5"></div>
+    <p class="foot" id="transfer6">正在核对本次会话的传输量。</p>
+    <p class="foot">小屏和 6060 概览也可读取 M5 状态。桌面只在此会话中复用相同数据，关闭窗口会清除会话，不会停止设备采集或网络服务。</p>
+  </article>
+  <div class="split">
+    <article class="card">
+      <div class="cap"><h2>访问权限</h2><span id="principal"></span></div>
+      <p class="sub">当前电脑通过 SSH 验证设备和操作者。桌面会话在连续 12 分钟无交互或满 2 小时后锁定。</p>
+      <div id="permissions"></div>
+      <button class="button" id="restrict" data-op>本次会话降为只读</button>
+      <p class="foot">降权后需重新启动管理入口。原有 6060 与 2333 网页仍使用各自的登录方式，关闭这里不会注销其他网页。</p>
+    </article>
+    <article class="card">
+      <div class="cap"><h2>采样器与文件归属</h2><span id="ownerState"></span></div>
+      <div id="ownership"></div>
+      <p class="foot">每 120 秒核验配置和插件版本，每轮检查采样脚本和进程锁。发现未知版本只提示，不覆盖。</p>
+    </article>
+  </div>
+  <article class="card">
+    <div class="cap"><h2>版本与恢复核验</h2><button class="primary" id="audit" data-op>核验设备</button></div>
+    <p class="sub" id="auditTip"></p>
+    <div id="auditResults" class="metrics"></div>
+  </article>
+  <article class="card" id="usageBox" data-secure hidden>
+    <div class="cap"><h2>2333 · 无线终端用量</h2><button class="button" id="usage" data-op>读取两日汇总</button></div>
+    <p class="sub" id="usageText">仅在点击后从设备本地账本读取今天和昨天的合计。只统计账本已记录的 Wi-Fi 终端，可能与运营商计费不同。</p>
+    <div id="usageResults" class="metrics"></div>
+  </article>
+  <article class="card help">
+    <h2>遇到异常时</h2>
+    <p>先在回放中选择异常分钟，核对蜂窝信号、站点路径和代理响应。单次信号偏弱或接口丢弃计数增加，不能证明运营商或某地断网。</p>
+    <p>如果出现旧采样脚本，先关闭此前打开的 2333 标签页，重新打开后再核验。遇到未知版本请保留现场，按随附回退文档核对。</p>
+  </article>
+</section>
+</div>
+</main>
+<footer class="wrap"><span>OpenU60　M7 · 线路回顾</span><span>设备数据经 SSH 加密传输　·　北京时间</span></footer>
+</div>
+<dialog id="confirm"><h2 id="askTitle"></h2><p id="askText"></p><form method="dialog"><button class="button" value="no">取消</button><button id="yes" class="primary" value="yes">确认</button></form></dialog>
+<div class="locked" id="locked" hidden><img src="/icon.svg" width="50" height="50" alt=""><h1>网络中心已锁定</h1><p>此窗口已停止读取数据。请关闭窗口，重新打开管理或只读入口。</p></div>
+</body></html>

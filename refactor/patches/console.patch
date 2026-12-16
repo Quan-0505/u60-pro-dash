@@ -1,0 +1,1059 @@
+diff --git a/locales/web.json b/locales/web.json
+--- a/locales/web.json
++++ b/locales/web.json
+@@ -4703,2 +4703,2 @@
+-    "zh-Hans": "全面",
+-    "zh-Hant": "全面"
++    "zh-Hans": "已充满",
++    "zh-Hant": "已充滿"
+@@ -14483,0 +14484,196 @@
++  },
++  "Actual channel unavailable": {
++    "en": "Actual channel unavailable",
++    "ja": "Actual channel unavailable",
++    "ko": "Actual channel unavailable",
++    "zh-Hans": "实际信道暂未取得",
++    "zh-Hant": "暫未取得實際頻道"
++  },
++  "Actual: {0}": {
++    "en": "Actual: {0}",
++    "ja": "Actual: {0}",
++    "ko": "Actual: {0}",
++    "zh-Hans": "实际信道 {0}",
++    "zh-Hant": "實際頻道 {0}"
++  },
++  "All WireGuard interfaces": {
++    "en": "All WireGuard interfaces",
++    "ja": "All WireGuard interfaces",
++    "ko": "All WireGuard interfaces",
++    "zh-Hans": "全部 WireGuard 接口",
++    "zh-Hant": "全部 WireGuard 介面"
++  },
++  "Automatic · {0}": {
++    "en": "Automatic · {0}",
++    "ja": "Automatic · {0}",
++    "ko": "Automatic · {0}",
++    "zh-Hans": "自动选频 · {0}",
++    "zh-Hant": "自動選頻 · {0}"
++  },
++  "Configured: {0} · {1}": {
++    "en": "Configured: {0} · {1}",
++    "ja": "Configured: {0} · {1}",
++    "ko": "Configured: {0} · {1}",
++    "zh-Hans": "设置信道 {0} · {1}",
++    "zh-Hant": "設定頻道 {0} · {1}"
++  },
++  "Connecting · waiting for network status": {
++    "en": "Connecting · waiting for network status",
++    "ja": "Connecting · waiting for network status",
++    "ko": "Connecting · waiting for network status",
++    "zh-Hans": "初始化中 · 等待网络状态",
++    "zh-Hant": "初始化中 · 等待網路狀態"
++  },
++  "Console-managed Mihomo": {
++    "en": "Console-managed Mihomo",
++    "ja": "Console-managed Mihomo",
++    "ko": "Console-managed Mihomo",
++    "zh-Hans": "6060 托管 Mihomo",
++    "zh-Hant": "6060 管理的 Mihomo"
++  },
++  "Editing is blocked to protect the existing wg-u60 interface.": {
++    "en": "Editing is blocked to protect the existing wg-u60 interface.",
++    "ja": "Editing is blocked to protect the existing wg-u60 interface.",
++    "ko": "Editing is blocked to protect the existing wg-u60 interface.",
++    "zh-Hans": "为保护已有 wg-u60 接口，已禁用修改。",
++    "zh-Hant": "為保護已有 wg-u60 介面，已停用修改。"
++  },
++  "Enable kernel gateway mode before accepting subnet routes.": {
++    "en": "Enable kernel gateway mode before accepting subnet routes.",
++    "ja": "Enable kernel gateway mode before accepting subnet routes.",
++    "ko": "Enable kernel gateway mode before accepting subnet routes.",
++    "zh-Hans": "接收子网路由需要启用内核网关模式。",
++    "zh-Hant": "接收子網路路由須啟用核心閘道模式。"
++  },
++  "Existing device Mihomo": {
++    "en": "Existing device Mihomo",
++    "ja": "Existing device Mihomo",
++    "ko": "Existing device Mihomo",
++    "zh-Hans": "设备已有 Mihomo",
++    "zh-Hant": "裝置已有 Mihomo"
++  },
++  "Existing device Mihomo is running independently.": {
++    "en": "Existing device Mihomo is running independently.",
++    "ja": "Existing device Mihomo is running independently.",
++    "ko": "Existing device Mihomo is running independently.",
++    "zh-Hans": "设备已有的 Mihomo 正在独立运行。",
++    "zh-Hant": "裝置已有的 Mihomo 正在獨立運行。"
++  },
++  "Existing device interface · read only": {
++    "en": "Existing device interface · read only",
++    "ja": "Existing device interface · read only",
++    "ko": "Existing device interface · read only",
++    "zh-Hans": "设备已有接口 · 只读",
++    "zh-Hant": "裝置已有介面 · 唯讀"
++  },
++  "External LAN DNS interception": {
++    "en": "External LAN DNS interception",
++    "ja": "External LAN DNS interception",
++    "ko": "External LAN DNS interception",
++    "zh-Hans": "外部服务接管局域网 DNS",
++    "zh-Hant": "外部服務接管區域網路 DNS"
++  },
++  "External instance · read only": {
++    "en": "External instance · read only",
++    "ja": "External instance · read only",
++    "ko": "External instance · read only",
++    "zh-Hans": "外部实例 · 只读",
++    "zh-Hant": "外部執行個體 · 唯讀"
++  },
++  "External peer": {
++    "en": "External peer",
++    "ja": "External peer",
++    "ko": "External peer",
++    "zh-Hans": "外部对端",
++    "zh-Hant": "外部對等端"
++  },
++  "External upstream not inspected": {
++    "en": "External upstream not inspected",
++    "ja": "External upstream not inspected",
++    "ko": "External upstream not inspected",
++    "zh-Hans": "外部服务的最终上游未检测",
++    "zh-Hant": "外部服務的最終上游未檢測"
++  },
++  "In console profile · live interface protected": {
++    "en": "In console profile · live interface protected",
++    "ja": "In console profile · live interface protected",
++    "ko": "In console profile · live interface protected",
++    "zh-Hans": "在 6060 配置中 · 实际接口受保护",
++    "zh-Hant": "在 6060 設定中 · 實際介面受保護"
++  },
++  "LAN DNS redirect · {0}": {
++    "en": "LAN DNS redirect · {0}",
++    "ja": "LAN DNS redirect · {0}",
++    "ko": "LAN DNS redirect · {0}",
++    "zh-Hans": "局域网 DNS 重定向 · {0}",
++    "zh-Hant": "區域網路 DNS 重新導向 · {0}"
++  },
++  "Live interface inventory · read only": {
++    "en": "Live interface inventory · read only",
++    "ja": "Live interface inventory · read only",
++    "ko": "Live interface inventory · read only",
++    "zh-Hans": "实机接口及对端 · 只读",
++    "zh-Hant": "實機介面及對等端 · 唯讀"
++  },
++  "Managed by this console": {
++    "en": "Managed by this console",
++    "ja": "Managed by this console",
++    "ko": "Managed by this console",
++    "zh-Hans": "6060 管理",
++    "zh-Hant": "6060 管理"
++  },
++  "No live WireGuard interfaces": {
++    "en": "No live WireGuard interfaces",
++    "ja": "No live WireGuard interfaces",
++    "ko": "No live WireGuard interfaces",
++    "zh-Hans": "未发现运行中的 WireGuard 接口",
++    "zh-Hant": "未發現運行中的 WireGuard 介面"
++  },
++  "Not supported on this firmware": {
++    "en": "Not supported on this firmware",
++    "ja": "Not supported on this firmware",
++    "ko": "Not supported on this firmware",
++    "zh-Hans": "当前固件不支持此项设置",
++    "zh-Hant": "目前韌體不支援此項設定"
++  },
++  "Retry reading profiles": {
++    "en": "Retry reading profiles",
++    "ja": "Retry reading profiles",
++    "ko": "Retry reading profiles",
++    "zh-Hans": "重试读取配置",
++    "zh-Hant": "重試讀取設定"
++  },
++  "The current card did not provide eSIM management access.": {
++    "en": "The current card did not provide eSIM management access.",
++    "ja": "The current card did not provide eSIM management access.",
++    "ko": "The current card did not provide eSIM management access.",
++    "zh-Hans": "当前卡未提供 eSIM 管理访问。",
++    "zh-Hant": "目前的卡片未提供 eSIM 管理存取。"
++  },
++  "Unable to read eSIM management information": {
++    "en": "Unable to read eSIM management information",
++    "ja": "Unable to read eSIM management information",
++    "ko": "Unable to read eSIM management information",
++    "zh-Hans": "当前无法读取 eSIM 管理信息",
++    "zh-Hant": "目前無法讀取 eSIM 管理資訊"
++  },
++  "WireGuard inventory unavailable": {
++    "en": "WireGuard inventory unavailable",
++    "ja": "WireGuard inventory unavailable",
++    "ko": "WireGuard inventory unavailable",
++    "zh-Hans": "暂时无法读取 WireGuard 接口",
++    "zh-Hant": "暫時無法讀取 WireGuard 介面"
++  },
++  "LAN DNS ENTRY": {
++    "en": "LAN DNS ENTRY",
++    "ja": "LAN DNS ENTRY",
++    "ko": "LAN DNS ENTRY",
++    "zh-Hans": "局域网 DNS 入口",
++    "zh-Hant": "區域網路 DNS 入口"
++  },
++  "Port 53 traffic reaches the existing proxy": {
++    "en": "Port 53 traffic reaches the existing proxy",
++    "ja": "Port 53 traffic reaches the existing proxy",
++    "ko": "Port 53 traffic reaches the existing proxy",
++    "zh-Hans": "53 端口流量进入现有代理",
++    "zh-Hant": "53 連接埠流量進入現有代理"
+diff --git a/zte-agent/ui/controls.js b/zte-agent/ui/controls.js
+--- a/zte-agent/ui/controls.js
++++ b/zte-agent/ui/controls.js
+@@ -117 +117 @@
+-      if (!data || typeof data !== 'object' || Array.isArray(data) || !specs.some(spec=>Object.hasOwn(data,readKey(spec)))) throw new Error(tr('The router returned no usable settings'));
++      if (!data || typeof data !== 'object' || Array.isArray(data) || (data.supported !== false && !specs.some(spec=>Object.hasOwn(data,readKey(spec))))) throw new Error(tr('The router returned no usable settings'));
+@@ -122 +122,7 @@
+-      try { const data = await read(); if (epoch !== session || consoleAPI.locked) return; populate(data); say(feedback,tr('Current settings loaded.')); }
++      try { const data = await read(); if (epoch !== session || consoleAPI.locked) return;
++        if (data.supported === false) {
++          baseline = null; dirty = false; section.dataset.dirty = 'false'; form.hidden = true;
++          say(feedback,tr('Not supported on this firmware'));
++          return;
++        }
++        form.hidden = false; populate(data); say(feedback,tr('Current settings loaded.')); }
+@@ -144,0 +151 @@
++              if (fresh.supported === false) throw new Error(tr("Not supported on this firmware"));
+@@ -164 +171 @@
+-    const view = {route:config.route,section,load,clear:()=>{ baseline = null; dirty = false; attempted = false; fields.disabled = true; for (const input of inputs.values()) input.value = ''; save.disabled = discard.disabled = true; reload.disabled = false; section.dataset.dirty = 'false'; say(feedback,tr('Unlock the console to load settings.')); },get loaded(){return attempted;},get dirty(){return dirty;},sync(readings) {
++    const view = {route:config.route,section,load,clear:()=>{ form.hidden = false; baseline = null; dirty = false; attempted = false; fields.disabled = true; for (const input of inputs.values()) input.value = ''; save.disabled = discard.disabled = true; reload.disabled = false; section.dataset.dirty = 'false'; say(feedback,tr('Unlock the console to load settings.')); },get loaded(){return attempted;},get dirty(){return dirty;},sync(readings) {
+diff --git a/zte-agent/ui/dashboard.css b/zte-agent/ui/dashboard.css
+--- a/zte-agent/ui/dashboard.css
++++ b/zte-agent/ui/dashboard.css
+@@ -2267 +2267 @@
+-    grid-template-columns: repeat(5, minmax(0, 1fr));
++    grid-template-columns: repeat(6, minmax(0, 1fr));
+@@ -3408,0 +3409,134 @@
++
++
++/* Local status, independent of console navigation and authentication flows. */
++.m2{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 20px;color:var(--ink);min-width:0;max-width:100%}
++.m2[hidden],.m2 [hidden],.m2[data-view-hidden="true"]{display:none!important}
++.m2 header,.m2 header>div,.m2 nav,.m2-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
++.m2 header{justify-content:space-between}.m2 header>div{flex:1;min-width:0}
++.m2 h2,.m2 h3,.m2 p{margin:0;letter-spacing:0}.m2 h2{font-size:17px}.m2 h3{margin:16px 0 6px;font-size:14px}
++.m2 header span,.m2 p,.m2-line,.m2-site small{color:var(--muted);font-size:12px;line-height:1.6}
++.m2 button{background:var(--surface-soft);border:1px solid var(--control-border);color:var(--accent);font-weight:600;border-radius:10px;padding:7px 12px;min-height:36px}
++.m2-sites{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0 11px}
++.m2-site{background:var(--surface-soft);border-radius:10px;padding:12px;display:grid;gap:5px}
++.m2-site b{display:flex;align-items:center;gap:7px;font-size:13px}.m2-site b::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--muted)}
++.m2-site[data-grade=primary] b::before{background:#16865e}.m2-site[data-grade=backup] b::before{background:#4381d3}.m2-site[data-grade=degraded] b::before{background:#ce7626}
++.m2-site strong{font-size:15px;line-height:1.35;letter-spacing:0}.m2-site small{font-variant-numeric:tabular-nums}
++.m2 details{margin-top:11px;padding-top:10px;border-top:1px solid var(--line)}
++.m2 summary,.m2 nav a{cursor:pointer;color:var(--accent);font-size:13px;font-weight:600}
++.m2 details[open] summary{padding-bottom:10px}.m2 nav{margin-top:14px}
++.m2-info>div{display:grid;grid-template-columns:minmax(60px,1fr) minmax(0,3fr);gap:8px;align-items:baseline;font-size:13px;line-height:1.6;padding:5px 0}
++.m2-info span{text-align:right;overflow-wrap:anywhere;color:var(--muted);font-variant-numeric:tabular-nums}
++.m2 p{margin:7px 0}
++@media(max-width:550px){.m2{padding:13px}.m2-sites{gap:5px}.m2-site{padding:10px 7px}.m2-site strong{font-size:13px}.m2-site small{font-size:11px}.m2 header>div{gap:3px 8px}.m2-info>div{font-size:12px}.m2 h2{font-size:16px}.m2 button{padding:7px 9px}}
++
++.m3-off{display:none!important}
++.m3{--m3-green:#12705d;--m3-blue:#285887;--m3-amber:#944e11;--m3-muted:#63738a}
++[data-theme="dark"] .m3{--m3-green:#78ddbd;--m3-blue:#a2ceff;--m3-amber:#ffbd78;--m3-muted:#a4b6d0}
++.m3-hero,.m3-actions,.m3-foot,.m3-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
++.m3-hero,.m3-row{justify-content:space-between}
++.m3-hero{margin:15px 0 18px;padding:16px 19px;background:color-mix(in srgb,var(--m3-blue) 6%,transparent);border-radius:9px;border:1px solid var(--line)}
++.m3-hero h3{font-size:19px;line-height:1.45;margin:0;font-weight:680;letter-spacing:-.02em}
++.m3-hero p,.m3-warn{font-size:13px;line-height:1.55;margin:5px 0 0;color:var(--m3-muted)}
++.m3-hero[data-tone="good"] h3{color:var(--m3-green)}
++.m3-warn,.m3-hero[data-tone="warn"] h3{color:var(--m3-amber)}
++.m3-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
++.m3-card{min-width:0;border:1px solid var(--line);border-radius:9px;padding:17px;--tone:var(--m3-muted)}
++.m3-card[data-tone="good"]{--tone:var(--m3-green)}
++.m3-card[data-tone="warn"]{--tone:var(--m3-amber)}
++.m3-card[data-tone="backup"]{--tone:var(--m3-blue)}
++.m3-tag{border-radius:10em;color:var(--tone);font-size:12px;font-weight:620;background:color-mix(in srgb,var(--tone) 9%,transparent);padding:4px 9px;white-space:nowrap}
++.m3-row{gap:5px 8px;color:var(--m3-muted);font-size:13px;line-height:1.6;font-variant-numeric:tabular-nums}
++.m3-row:first-child{font-weight:650;font-size:15px;color:inherit}
++.m3-path{font-size:19px;font-weight:670;letter-spacing:-.03em;line-height:1.32;margin:17px 0 15px;overflow-wrap:anywhere}
++.m3-row+.m3-row{margin-top:5px}
++.m3-actions,.m3-foot{margin-top:18px}
++.m3-foot{gap:7px 22px;color:var(--m3-muted);font-size:13px}
++.m3-detail{margin-top:17px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
++.m3-detail summary{cursor:pointer;font-size:14px;font-weight:630;padding:14px 0}
++.m3-detail[open]{padding-bottom:13px}
++.m3-interface h3{font-size:15px;margin:12px 0}
++.m3-peer{display:grid;grid-template-columns:.6fr 1fr 1fr 1.5fr;gap:8px;line-height:1.6;font-size:13px;font-variant-numeric:tabular-nums;padding:9px 0;border-top:1px solid var(--line)}
++.m3 .panel-note{line-height:1.7;margin:12px 0 0;font-size:13px;color:var(--m3-muted)}
++.m3 .button{white-space:normal}
++@media(max-width:1150px){.m3-grid{gap:8px}.m3-card{padding:13px}.m3-path{font-size:17px}.m3-peer{grid-template-columns:1fr 1.4fr}}
++@media(max-width:940px){.m3-grid{grid-template-columns:1fr}.m3-card{padding:15px}.m3-path{margin:7px 0 10px}.m3-hero{padding:13px;margin:12px 0}.m3-hero h3{font-size:17px}.m3 .button{min-height:40px;max-width:100%}.m3-actions{gap:8px}}
++@media(max-width:420px){.m3-peer,.m3-row{font-size:12px}.m3-hero .button{width:100%}.m3-peer{grid-template-columns:.88fr 1.5fr}.m3-tag{font-size:11px}.m3-card{padding:13px}.m3-actions .button{flex:1 0 auto}}
++
++/* M5 fits the existing console tokens in both themes. Text carries every state. */
++#m2-panel .m5-title{display:grid;align-content:start;gap:5px}
++#m2-panel .m5-title>div,.m5-caption{display:flex;align-items:baseline;flex-wrap:wrap;gap:5px 13px}
++#m2-panel .m5-caption{font-variant-numeric:tabular-nums;line-height:1.55}
++#m2-panel .m5-title h2{font-size:19px}
++#m2-panel .m5-title .m5-tag{color:var(--accent);font-size:11px;letter-spacing:.045em;font-weight:650}
++#m5-focus[data-ready=true]{color:var(--accent)}
++#m2-panel #m2-state{color:var(--ink);font-size:13px;font-weight:550}
++#m2-panel #m2-refresh{cursor:pointer}
++#m2-panel #m2-refresh:disabled{cursor:progress;opacity:.68}
++#m2-panel .m2-line{gap:6px 16px;margin:0 0 12px;font-variant-numeric:tabular-nums}
++#m2-panel .m2-site small{line-height:1.4}
++#m2-panel .m5-services{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;border-top:1px solid var(--line);padding:13px 0}
++#m2-panel .m5-services:empty{display:none}
++#m2-panel .m5-service{display:grid;grid-template-columns:1fr;align-content:start;gap:3px;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
++#m2-panel .m5-service b{font-size:13px;font-weight:650}
++#m2-panel .m5-service small{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
++#m2-panel .m5-service small:before{content:"目标 · "}
++#m2-panel .m5-service:not(:first-child){padding-left:12px;border-left:1px solid var(--line)}
++#m2-panel .m5-service:first-child{padding-left:2px}
++#m2-panel[data-m5=waiting] .m2-sites{margin:6px 0 0}
++@media(max-width:600px){
++  #m2-panel .m5-title>div,#m2-panel .m5-caption{gap:3px 9px}
++  #m2-panel .m2-line{gap:3px 11px}
++  #m2-panel .m5-services{grid-template-columns:1fr;gap:7px;padding:11px 0}
++  #m2-panel .m5-service,#m2-panel .m5-service:not(:first-child),#m2-panel .m5-service:first-child{
++    grid-template-columns:70px minmax(0,1fr) minmax(0,1fr);gap:5px;align-items:baseline;padding:0;border:0;font-size:12px}
++  #m2-panel .m5-service b{font-size:12px}
++  #m2-panel .m5-service small{text-align:right}
++  #m2-panel .m5-service small:before{content:""}
++}
++@media(max-width:390px){
++  #m2-panel .m2-site{min-width:0}
++  #m2-panel .m5-service,#m2-panel .m5-service:not(:first-child),#m2-panel .m5-service:first-child{grid-template-columns:63px minmax(0,1fr) minmax(0,1fr);gap:4px}
++  #m2-panel .m5-caption span{font-size:11px}
++}
++
++/* Local summary. All labels and controls live under the existing read-only panel. */
++#m7-review{border-top:1px solid var(--line);padding:14px 0 10px;min-width:0;color:var(--ink);font-size:13px;line-height:1.55;font-variant-numeric:tabular-nums;container-type:inline-size}
++#m7-review[hidden]{display:none}
++#m7-review .m7-head,#m7-review .m7-caption,#m7-review .m7-label,#m7-review .m7-totals,#m7-review .m7-legend{display:flex;align-items:center;flex-wrap:wrap;gap:5px 16px}
++#m7-review .m7-head,#m7-review .m7-caption{justify-content:space-between}
++#m7-review .m7-head h3{margin:0;font-size:16px;color:var(--ink);font-weight:650}
++#m7-review .m7-head>span,#m7-review .m7-caption,#m7-review .m7-legend,#m7-review .m7-help,#m7-review .m7-last,#m7-review .m7-label span,#m7-review .m7-totals small{font-size:12px;color:var(--muted)}
++#m7-review .m7-period{display:grid;gap:3px;grid-template-columns:repeat(4,minmax(0,1fr));padding:3px;border-radius:10px;background:var(--surface-soft)}
++#m7-review .m7-period button{min-width:0;min-height:32px;width:auto;margin:0;padding:4px 11px;color:var(--muted);background:transparent;border:1px solid transparent;box-shadow:none;border-radius:7px;cursor:pointer;font:inherit;font-size:13px;white-space:nowrap}
++#m7-review .m7-period button:hover{border-color:var(--control-border);color:var(--ink)}
++#m7-review .m7-period button[aria-pressed=true]{border-color:var(--control-border);color:var(--accent);background:var(--surface);font-weight:650}
++#m7-review .m7-period button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
++#m7-review .m7-caption{margin:8px 0;gap:2px 10px}
++#m7-review .m7-legend{margin:0 0 10px;gap:3px 12px}
++#m7-review .m7-legend span:before{display:inline-block;margin-right:5px;width:11px;height:8px;border-radius:2px;content:"";background:var(--m7-band)}
++#m7-review .m7-route{margin:10px 0}
++#m7-review .m7-label{gap:1px 12px}
++#m7-review .m7-label b{font-size:14px;color:var(--ink)}
++#m7-review .m7-label span:last-child{margin-left:auto}
++#m7-review .m7-track{display:grid;grid-template-columns:repeat(60,minmax(0,1fr));height:12px;border-radius:4px;overflow:hidden;margin-top:4px;position:relative}
++#m7-review .m7-track i{display:block;background:var(--m7-band)}
++#m7-review .m7-track:after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(to right,transparent 0 calc(100% / 60 - 1px),var(--surface) calc(100% / 60 - 1px) calc(100% / 60));opacity:.5}
++#m7-review [data-code=w]{--m7-band:#218875}
++#m7-review [data-code=t]{--m7-band:#cb7b25}
++#m7-review [data-code=g]{--m7-band:#a36eae}
++#m7-review [data-code="-"]{--m7-band:var(--line)}
++#m7-review [data-code=W]{--m7-band:repeating-linear-gradient(120deg,#218875 0 3px,var(--surface-soft) 3px 5px)}
++#m7-review [data-code=T]{--m7-band:repeating-linear-gradient(120deg,#cb7b25 0 3px,var(--surface-soft) 3px 5px)}
++#m7-review .m7-last{display:block;margin-top:3px}
++#m7-review .m7-totals{border-radius:10px;background:var(--surface-soft);padding:10px 12px;gap:3px 13px;margin-top:12px}
++#m7-review .m7-totals b{font-size:13px;color:var(--ink)}
++#m7-review .m7-totals small{flex-basis:100%}
++#m7-review .m7-help{margin-top:6px}
++@container (max-width:440px){
++ #m7-review .m7-period{width:100%;margin:3px 0 0}
++ #m7-review .m7-period button{padding:4px 1px;min-height:36px}
++ #m7-review .m7-label{display:grid;grid-template-columns:28px 1fr}
++ #m7-review .m7-label span:last-child{grid-column:2;margin:0}
++ #m7-review .m7-caption,#m7-review .m7-legend{column-gap:8px;font-size:11px}
++ #m7-review .m7-totals{display:grid;gap:2px}
++}
+diff --git a/zte-agent/ui/dashboard.js b/zte-agent/ui/dashboard.js
+--- a/zte-agent/ui/dashboard.js
++++ b/zte-agent/ui/dashboard.js
+@@ -13,0 +14 @@
++  let connectionInitialized = false;
+@@ -41,0 +43 @@
++    window.dispatchEvent(new Event('m3:lock'));
+@@ -45,0 +48 @@
++    connectionInitialized = false;
+@@ -170 +173,6 @@
+-    const interrupted = reason && (transportLive || lastReceived !== null);
++    if (transportLive && wan?.ok && typeof wan.data?.up === 'boolean' && !reason) {
++      connectionInitialized = true;
++    }
++    const initializing = !connectionInitialized && !wan?.ok;
++    if (initializing && transportLive) reason = tr('Connecting · waiting for network status');
++    const interrupted = Boolean(connectionInitialized && reason);
+@@ -175 +183 @@
+-    document.querySelector('.connection-panel').dataset.state = interrupted ? 'offline' : 'online';
++    document.querySelector('.connection-panel').dataset.state = initializing ? 'waiting' : reason ? 'offline' : 'online';
+@@ -183 +191 @@
+-    document.querySelectorAll('[data-rate-label]').forEach(label => { label.textContent = interrupted ? 'OFFLINE' : 'LIVE'; });
++    document.querySelectorAll('[data-rate-label]').forEach(label => { label.textContent = initializing ? '—' : reason ? 'OFFLINE' : 'LIVE'; });
+@@ -218 +226,4 @@
+-    text('battery', capacity); text('battery-status', data?.status ?? tr('Battery data unavailable'));
++    const status = data?.status;
++    const known = ['Charging','Discharging','Full','Not charging','Unknown'];
++    text('battery', capacity);
++    text('battery-status', status == null ? tr('Battery data unavailable') : known.includes(status) ? tr(status) : status);
+@@ -230 +241,6 @@
+-      text(`channel-${band}`, data?.[`channel_${band}`]);
++      const channel = data?.['channel_' + band], actual = data?.['actual_channel_' + band];
++      const automatic = channel === '0' || channel === 0 || channel === 'auto';
++      const actualKnown = /^[1-9][0-9]*$/.test(String(actual));
++      const label = actualKnown ? tr('Actual: {0}',actual) : tr('Actual channel unavailable');
++      text('channel-' + band, data ? (automatic ? tr('Automatic · {0}',label) :
++        channel ? tr('Configured: {0} · {1}',channel,label) : label) : '—');
+@@ -467 +483 @@
+-      locked = false; $('password').value = ''; await OpenU60Motion.closeDialog(dialog); $('signout').hidden = false; connect();
++      locked = false; window.dispatchEvent(new Event('m2:session')); $('password').value = ''; await OpenU60Motion.closeDialog(dialog); $('signout').hidden = false; connect();
+@@ -472 +488,20 @@
+-  $('signout').addEventListener('click', lock);
++  // Clear the page synchronously. Keep the scoped server request alive during
++  // navigation. Never revoke the next session if the user signs in again.
++  $('signout').addEventListener('click',async ()=>{
++    const auth=authHeaders();
++    lock();
++    const generation=authEpoch;
++    if(!auth.Authorization)return;
++    let confirmed=false;
++    for(let i=0;i<2&&!confirmed;++i){
++      try{
++        const r=await fetch('/api/auth/logout',{method:'POST',headers:auth,
++          cache:'no-store',keepalive:true,credentials:'omit',redirect:'error',
++          signal:AbortSignal.timeout(2800)});
++        confirmed=r.status===401 || (r.ok&&(await r.json()).ok===true);
++      }catch{}
++    }
++    if(!confirmed&&locked&&generation===authEpoch)
++      text('login-error','本页已锁定。设备未确认退出，请在网络恢复后重新登录并锁定。');
++  });
++
+@@ -524,0 +560,243 @@
++  // The dashboard receives public M5 projections, never private M4 input.
++  // One read on entry, while visible, or on explicit refresh. There is no
++  // implicit POST, failover, restart or external business check.
++  (() => {
++    const panel=$('m2-panel'),button=$('m2-refresh');
++    if(!panel||!button)return;
++    const roles=['ai','general','tg'],targetsByRole=['AI','Google','Telegram'],groupLabels=['AI','常规','Telegram'];
++    const marks=['ok','bad','unknown'];
++    const grades={primary:'主备正常',backup:'备用接管',stale:'等待新读数',guard:'保护待查',
++      both_failed:'主备探测失败',probe_failed:'当前探测失败',unverified:'路径待核验',
++      standby_failed:'备用探测失败',standby_unknown:'备用待查'};
++    const capture={complete:'五项读全',recovered:'补读后完整',partial:'未读全',expired:'已过期',missing:'无新读数',invalid:'待核验'};
++    const flow={unknown:'暂无可比读数',idle:'当前空闲',quiet:'未见新增下行',progress:'原连接有下行',
++      baseline:'首次采样',new_rx:'新连接有下行',reset:'计数回退'};
++    const targets={missing:'无近期实测',expired:'实测过期',invalid:'响应待核验',unverified:'未实测',expected:'符合预期',
++      auth_required:'要求认证',web_response:'网页响应',access:'访问受限',rate_limit:'服务限流',remote_error:'远端错误',
++      redirect:'重定向',other_response:'其他响应',timeout:'请求超时',connect_tls:'连接或 TLS 失败',no_http:'没有 HTTP 响应'};
++    const el=(tag,value,css)=>{const e=document.createElement(tag);if(value!=null)e.textContent=value;if(css)e.className=css;return e};
++    const row=(k,v)=>{const r=el('div');r.append(el('b',k),el('span',v));return r};
++    const num=x=>Number.isSafeInteger(x)&&x>=0;
++    const okTime=t=>t===null||num(t);
++    const valid=(n,t,ttl)=>num(t)&&n>=t&&n-t<=ttl;
++    const at=t=>num(t)?[Math.floor(t/3600+8)%24,Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,'0')).join(':'):'—';
++    const bytes=n=>{if(!num(n))return '—';let i=0;while(n>=1024&&i<4){n/=1024;i++}return n.toFixed(i===0?0:1)+' '+['B','KiB','MiB','GiB','TiB'][i]};
++    const keys=['changeRoute','selectProxy','changeKeepalive','restart','local','audit','usage','history','restrict'];
++    // M7. One optional, bounded summary within the existing authenticated read.
++    const range=[1,6,24,48],review=el('section',null,'m7-review');
++    review.id='m7-review';review.hidden=true;review.setAttribute('aria-label','线路回顾');
++    $('m5-services').after(review);
++    let hours=24;
++    const match=(r,v,n)=>{
++      if(r?.version!==7||r.core!==v.sampled.core||!valid(n,r.core,25)||!valid(n,r.at,24)||
++        !valid(r.at,r.core,25)||!valid(r.at,r.logged,18)||(r.peers!==null&&!valid(r.at,r.peers,21))||
++        !Array.isArray(r.windows)||r.windows.length!==4)return false;
++      return r.windows.every((w,i)=>{
++        const d=w?.drops,h=range[i],low=r.core-r.core%60+60-h*3600;
++        return w?.hours===h&&num(w.minutes)&&w.minutes>0&&w.minutes<=h*60&&num(w.first)&&
++          w.first>=low&&w.first<=r.core&&w.last===r.core&&d&&
++          ['all','shared_tx','shared_rx','primary_tx','primary_rx','unknown','e5','f50','missing'].every(k=>num(d[k]))&&
++          d.e5+d.f50<=d.shared_tx&&d.missing<=w.minutes&&
++          d.shared_tx+d.shared_rx+d.primary_tx+d.primary_rx+d.unknown===d.all&&
++          Array.isArray(w.rows)&&w.rows.length===3&&w.rows.every((z,j)=>z?.site===j+3&&
++            typeof z.bins==='string'&&/^[wtWTg-]{60}$/.test(z.bins)&&z.bins.length===60&&z.as_of===w.last&&
++            ['changed','logged','verified','trips','tail','last_to'].every(k=>num(z[k]))&&
++            z.verified<=Math.min(z.changed,z.logged)&&z.trips<=z.verified/2&&z.tail<=2&&
++            (z.verified===0?z.last===null&&z.last_to===0:
++              num(z.last)&&z.last>=low&&z.last<=w.last&&(z.last_to===1||z.last_to===2))&&
++            (z.since===null||num(z.since)&&z.since>=Math.max(low,z.last||0)&&z.since<=w.last&&z.tail>0));
++      });
++    };
++    const ago=(t,end)=>['今天','昨天','前天'][Math.floor((end+28800)/86400)-Math.floor((t+28800)/86400)]+' '+at(t);
++    const span=secs=>secs<60?'不足 1 分':(secs>=3600?Math.floor(secs/3600)+' 时 ':'')+Math.floor(secs%3600/60)+' 分';
++    function showReview(frame,sites){
++      review.hidden=false;
++      const head=el('div',null,'m7-head'),title=el('h3','线路回顾');
++      head.append(title);review.append(head);
++      if(!frame){head.append(el('span','等待同一时刻的可核验记录'));return}
++      const w=frame.windows[range.indexOf(hours)],d=w.drops,choices=el('div',null,'m7-period');
++      choices.setAttribute('role','group');choices.setAttribute('aria-label','回顾时段');
++      for(const h of range){
++        const btn=el('button',h+' 时');btn.type='button';btn.dataset.hours=String(h);
++        btn.setAttribute('aria-pressed',String(hours===h));
++        btn.addEventListener('click',()=>{
++          if(h===hours||!current||!active())return;
++          hours=h;drawn='';draw();review.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
++        });
++        choices.append(btn);
++      }
++      head.append(choices);
++      const caption=el('div',null,'m7-caption');
++      caption.append(el('span','有记录 '+w.minutes+' / '+hours*60+' 分钟'),el('span','截至 '+at(frame.core)));
++      review.append(caption);
++      const legend=el('div',null,'m7-legend');
++      for(const [code,label] of [['w','主线'],['t','含备用'],['g','待核验'],['-','无记录'],['W','部分记录']]){
++        const key=el('span',label);key.dataset.code=code;legend.append(key);
++      }
++      review.append(legend);
++      w.rows.forEach((z,i)=>{
++        const box=el('div',null,'m7-route'),label=el('div',null,'m7-label');
++        const steady=frame.windows[3].rows[i],s=sites[i];
++        const aligned=s.current&&steady.since!==null&&steady.tail===(s.path==='wg'?1:2);
++        label.append(el('b',z.site+'.1'),el('span','核实切换 '+z.verified+' 次 · 往返 '+z.trips+' 次'),
++          el('span',aligned?'连续观测 '+span(w.last-steady.since)+' 未变':'连续时长待核验'));
++        const bar=el('div',null,'m7-track');
++        bar.setAttribute('role','img');
++        const names={w:'主线',W:'主线，部分记录',t:'含备用',T:'含备用，部分记录',g:'待核验','-':'无记录'};
++        const intervals=[];
++        for(let j=0;j<60;){
++          const k=z.bins[j],start=j;
++          while(j<60&&z.bins[j]===k)j++;
++          const band=el('i');band.dataset.code=k;band.style.gridColumn='span '+(j-start);
++          const first=w.last-w.last%60+60-(60-start)*hours*60;
++          const last=Math.min(w.last,first+(j-start)*hours*60-1);
++          const name=ago(first,w.last)+' 至 '+ago(last,w.last)+' '+names[k];
++          intervals.push(name);band.title=name;bar.append(band);
++        }
++        bar.setAttribute('aria-label',z.site+'.1 '+intervals.join('，'));
++        box.append(label,bar);
++        if(z.last!==null)box.append(el('span','最近核实 '+ago(z.last,w.last)+(z.last_to===1?' 回主':' 转备'),'m7-last'));
++        if(z.changed!==z.verified||z.logged!==z.verified)
++          box.append(el('span','另有采样变化 '+(z.changed-z.verified)+' 次、事件 '+(z.logged-z.verified)+' 条未配对','m7-last'));
++        review.append(box);
++      });
++      const caption2=el('div',null,'m7-caption');
++      caption2.append(el('span',ago(frame.core-frame.core%60+60-hours*3600,w.last)),el('span','每格 '+hours+' 分钟'),el('span',at(w.last)));
++      review.append(caption2);
++      const counts=el('div',null,'m7-totals');
++      counts.append(el('b','WG 接口丢弃增量 '+d.all),el('span','共享口 发 '+d.shared_tx+' / 收 '+d.shared_rx),
++          el('span','3、4 站 发 '+d.primary_tx+' / 收 '+d.primary_rx),el('span','接口未明 '+d.unknown));
++      let notes=frame.peers===null?'终端记录待核验':'共享口发送中，疑似 E5 '+d.e5+'、F50 '+d.f50+'，其余 '+(d.shared_tx-d.e5-d.f50);
++      if(d.missing)notes+='。另有 '+d.missing+' 分钟计数不完整';
++      counts.append(el('small',notes+'。接口计数不能判定业务中断。'));
++      review.append(counts,el('div','连续时长按最近 48 小时计算，遇缺口重新计时。','m7-help'));
++    }
++    const checked=d=>{
++      const v=d?.view,s=v?.sampled,p=v?.permissions,u=d?.until;
++      return v?.schema===5&&v.version===1&&v.surface==='web'&&num(v.at)&&p?.read===true&&p.probe==='denied'&&keys.every(k=>p[k]===false)&&
++        s&&['core','access','routes','proxy','journal'].every(k=>okTime(s[k])&&(s[k]===null||s[k]<=v.at))&&
++        marks.includes(v.access)&&marks.includes(v.dns)&&Object.hasOwn(capture,v.capture)&&typeof v.protected==='boolean'&&
++        Array.isArray(v.sites)&&v.sites.length===3&&Array.isArray(u?.sites)&&u.sites.length===3&&okTime(u.heartbeat)&&
++        v.sites.every((r,i)=>r?.site===i+3&&['wg','ts','unknown'].includes(r.path)&&marks.includes(r.wg)&&marks.includes(r.ts)&&
++          Object.hasOwn(grades,r.status)&&typeof r.current==='boolean'&&Array.isArray(u.sites[i])&&u.sites[i].length===2&&u.sites[i].every(okTime))&&
++        Array.isArray(v.services)&&v.services.length===3&&Array.isArray(u.mixed)&&u.mixed.length===3&&u.mixed.every(okTime)&&
++        v.services.every((r,i)=>r?.key===roles[i]&&Object.hasOwn(flow,r.flow)&&Object.hasOwn(targets,r.target)&&okTime(r.at)&&typeof r.mixed==='boolean');
++    };
++    let current=null,power=null,seq=0,busy=false,due=0,auxDue=0,stamp=0,drawn='';
++    const active=()=>!document.hidden&&panel.dataset.viewHidden!=='true'&&token&&!locked;
++    const erase=()=>{review.hidden=true;review.replaceChildren();for(const k of ['sites','links','proxy','flow','line','note'])$('m2-'+k).replaceChildren();
++      $('m5-services').replaceChildren();text('m5-clock','');text('m5-focus','');$('m2-advanced').hidden=true;drawn=''};
++    const clear=()=>{
++      seq++;hours=24;current=null;power=null;busy=false;due=auxDue=stamp=0;panel.hidden=true;button.disabled=false;
++      panel.dataset.m5='locked';erase();text('m2-state','读取中');
++    };
++    const waiting=()=>{
++      current=null;erase();text('m2-state','等待新读数');panel.hidden=false;panel.dataset.m5='waiting';
++      text('m2-line','本机快照暂不可用，当前接入、代理和三地路径尚未核验。');
++      text('m2-note','可在网络页查看原有的 WireGuard 和代理信息。');
++    };
++    function machine(x,n){
++      if(!x||x.schema!==2||!valid(n,x.sampled,60)){text('m2-flow','接口样本待更新');return}
++      const interfaceLabels={cellular:'蜂窝',lan:'热点桥',wifi0:'Wi-Fi 1',wifi2:'Wi-Fi 2',usb:'USB 网卡',proxy_tun:'代理隧道',wg34:'WG 3 / 4',wg5:'WG 5',ts:'TS 备用'};
++      for(const [k,l] of Object.entries(interfaceLabels)){
++        const r=x.interfaces?.[k];if(r)$('m2-flow').append(row(l,'接收 '+bytes(r.rx)+' · 发送 '+bytes(r.tx)));
++      }
++      const p=x.power??{};
++      const temp=Number.isSafeInteger(p.battery_deci_c)&&p.battery_deci_c>=-400&&p.battery_deci_c<1300?' · '+(p.battery_deci_c/10).toFixed(1)+' °C':'';
++      $('m2-flow').append(row('供电 · '+at(x.sampled),(p.source==='usb'?'USB 供电':p.source==='battery'?'电池供电':'未知')+temp));
++      if(!Array.isArray(x.proxy?.groups)||!num(x.proxy.sample_age_s)||!valid(n,x.sampled-x.proxy.sample_age_s,95))return;
++      for(const g of x.proxy.groups){
++        const i=roles.indexOf(g?.role);if(i<0)continue;
++        const count=v=>num(v)?String(v):'—';
++        $('m2-proxy').append(row(groupLabels[i],'有下行记录 '+count(g.flows_with_rx)+' / '+count(g.active)+' · 测过的备选 '+count(g.tested_backup)));
++      }
++      if(x.proxy.single_member===true)$('m2-proxy').append(row('分组','自动组只有一个成员'));
++    }
++    const probe=v=>v==='ok'?'正常':v==='bad'?'探测失败':'待核验';
++    function draw(){
++      if(!current||!active())return;
++      const elapsed=Math.max(0,performance.now()-stamp);
++      if(elapsed>=22000){waiting();return}
++      const {view:v,until:u}=current,n=v.at+Math.floor(elapsed/1000),s=v.sampled;
++      const recent=valid(n,s.core,25),access=recent&&valid(n,s.access,25),routes=recent&&valid(n,s.routes,25);
++      const guarded=routes&&v.protected;
++      const proxy=valid(n,s.proxy,95)&&num(u.heartbeat)&&n<=u.heartbeat;
++      const cap=proxy?v.capture:s.proxy===null?v.capture:'expired';
++      const sites=v.sites.map((r,i)=>{
++        const path=guarded?r.path:'unknown',known=path!=='unknown';
++        const mark=(k,j)=>known&&num(u.sites[i][j])&&n<=u.sites[i][j]?r[k]:'unknown';
++        const wg=mark('wg',0),ts=mark('ts',1),basis=path==='ts'?ts:wg;
++        const status=!routes?'stale':!guarded?'guard':!known?'unverified':wg==='bad'&&ts==='bad'?'both_failed':
++          basis==='bad'?'probe_failed':basis!=='ok'?'stale':path==='ts'?'backup':ts==='bad'?'standby_failed':ts==='unknown'?'standby_unknown':'primary';
++        return {wg,ts,path,status,current:known&&basis==='ok'};
++      });
++      const services=v.services.map((r,i)=>({
++        flow:proxy?r.flow:'unknown',target:r.at!==null&&!valid(n,r.at,300)?'expired':r.target,
++        mixed:r.mixed&&num(u.mixed[i])&&n<=u.mixed[i]&&valid(n,r.at,300)
++      }));
++      const aux=!!power&&valid(n,power.sampled,60),auxProxy=aux&&num(power.proxy?.sample_age_s)&&valid(n,power.sampled-power.proxy.sample_age_s,95);
++      const historyOk=match(current.review,v,n);
++      const signature=JSON.stringify([sites,services,access,cap,aux,auxProxy,historyOk,hours]);
++      if(signature===drawn)return;
++      const keepFocus=review.contains(document.activeElement);
++      erase();drawn=signature;panel.dataset.m5='ready';
++      const up=sites.filter(r=>r.current).length,bak=sites.filter(r=>r.status==='backup').length;
++      text('m2-state',!routes?'等待新读数':!guarded?'保护待核验':up!==3?'当前探测 '+up+'/3':bak?'备用接管 '+bak+' 站':
++        sites.every(r=>r.status==='primary')?'三地主备正常':'主路正常 · 备用待查');
++      text('m5-clock',routes?'路径 '+at(s.routes):'路径待更新');
++      text('m5-focus',guarded?'9 条保护已核验':'保护未核实');
++      $('m5-focus').dataset.ready=String(guarded);
++      sites.forEach((r,i)=>{
++        const card=el('div',null,'m2-site');card.dataset.grade=['primary','backup'].includes(r.status)?r.status:
++          ['stale','unverified'].includes(r.status)?'unknown':'degraded';
++        const line=r.path==='wg'?'WG 主线':r.path==='ts'?'TS 备用':'路径未知';
++        card.append(el('b',(3+i)+'.1'),el('strong',grades[r.status]),el('small',line));
++        $('m2-sites').append(card);
++        $('m2-links').append(row((3+i)+'.1','WG '+probe(r.wg)+' · TS '+probe(r.ts)));
++      });
++      const line=[access&&v.access==='ok'?'接入正常':access&&v.access==='bad'?'接入异常':'接入待核验',
++        access&&v.dns==='ok'?'DNS 已监听':access&&v.dns==='bad'?'DNS 未监听':'DNS 待核验','代理采集 · '+capture[cap]];
++      if(proxy)line.push('采集 '+at(s.proxy));
++      for(const t of line)$('m2-line').append(el('span',t));
++      services.forEach((r,i)=>{
++        const z=el('div',null,'m5-service'),target=v.services[i].at;
++        const tag=r.mixed?' · 近期有下行':'';
++        z.append(el('b',targetsByRole[i]),el('span',flow[r.flow]),el('small',targets[r.target]+(valid(n,target,300)?' '+at(target):'')+tag));
++        $('m5-services').append(z);
++      });
++      text('m2-note','同一连接的新增下行与目标响应分开显示。认证要求不代表登录成功，Telegram 网页响应不代表消息送达。');
++      showReview(historyOk?current.review:null,sites);
++      if(keepFocus)review.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
++      machine(power,n);
++      if(!$('m2-proxy').childElementCount)text('m2-proxy','暂无可核验的代理分组读数');
++      $('m2-advanced').hidden=!(location.hostname==='192.0.2.1'&&location.protocol==='http:');
++      panel.hidden=false;
++    }
++    async function refresh(force=false){
++      if(busy||!active()||(!force&&performance.now()<due))return;
++      const id=++seq,epoch=authEpoch,start=performance.now(),readExtras=force||start>=auxDue;
++      busy=true;button.disabled=true;due=start+10000;
++      try{
++        const [result,extra]=await Promise.allSettled([api('/api/u60/m5',{timeoutMs:3500}),
++          readExtras?api('/api/u60/m2',{timeoutMs:3500}):Promise.resolve(power)]);
++        if(id!==seq||epoch!==authEpoch||!active())return;
++        if(result.reason?.auth||extra.reason?.auth){lock();return}
++        if(readExtras){power=extra.value||null;auxDue=start+30000}
++        if(!checked(result.value)){waiting();return}
++        current=result.value;stamp=start;drawn='';draw();
++      }catch{if(id===seq&&epoch===authEpoch&&active())waiting()}
++      finally{if(id===seq){busy=false;button.disabled=false}}
++    }
++    function enter(){clear();if(active())refresh(true)}
++    window.addEventListener('dashboard:locked',clear);
++    window.addEventListener('dashboard:navigate',enter);
++    window.addEventListener('m2:session',enter);
++    document.addEventListener('visibilitychange',enter);
++    window.addEventListener('pagehide',clear);
++    window.addEventListener('pageshow',e=>{if(e.persisted)enter()});
++    button.addEventListener('click',()=>refresh(true));
++    setInterval(()=>{if(!active()){if(current||power||busy)clear();return}draw();refresh()},1000);
++    refresh();
++  })();
++
++
+diff --git a/zte-agent/ui/dns.js b/zte-agent/ui/dns.js
+--- a/zte-agent/ui/dns.js
++++ b/zte-agent/ui/dns.js
+@@ -40 +40,13 @@
+-  function renderOverview(data){const mode=M.modes[data.mode]||tr('Unavailable');factNodes.mode.textContent=mode;factNodes.server.textContent=M.endpoint(data);factNodes.fallback.textContent=data.mode==='automatic'?(data.carrier_servers||[]).join(' · ')||tr('Assigned by carrier'):[data.primary,data.secondary].filter(Boolean).join(' · ')||tr('Not reported');factNodes.cache.textContent=Number(data.stats?.cache_entries||0).toLocaleString(globalThis.OpenU60I18n?.locale);pathNodes.transport.textContent=data.mode==='doh'?tr('Encrypted HTTPS tunnel'):data.mode==='dot'?tr('Certificate-verified TLS tunnel'):data.mode==='manual'?tr('Direct DNS · unencrypted'):tr('Carrier DNS · automatic');pathNodes.resolver.textContent=M.endpoint(data);overview.dataset.mode=data.mode;}
++  function renderOverview(data){const mode=M.modes[data.mode]||tr('Unavailable');factNodes.mode.textContent=mode;factNodes.server.textContent=M.endpoint(data);factNodes.fallback.textContent=data.mode==='automatic'?(data.carrier_servers||[]).join(' · ')||tr('Assigned by carrier'):[data.primary,data.secondary].filter(Boolean).join(' · ')||tr('Not reported');factNodes.cache.textContent=Number(data.stats?.cache_entries||0).toLocaleString(globalThis.OpenU60I18n?.locale);pathNodes.transport.textContent=data.mode==='doh'?tr('Encrypted HTTPS tunnel'):data.mode==='dot'?tr('Certificate-verified TLS tunnel'):data.mode==='manual'?tr('Direct DNS · unencrypted'):tr('Carrier DNS · automatic');pathNodes.resolver.textContent=M.endpoint(data);overview.dataset.mode=data.mode;
++    const external = data.external_lan_dns;
++    pathNodes.router.previousElementSibling.textContent = external ? tr('LAN DNS ENTRY') : tr('U60 LOCAL CACHE');
++    pathNodes.router.textContent = external ? tr('Port 53 traffic reaches the existing proxy') : tr('Reuse recent answers');
++    if (external) {
++      factNodes.mode.textContent = tr('External LAN DNS interception');
++      factNodes.server.textContent = external.service;
++      factNodes.fallback.textContent = tr('External upstream not inspected');
++      factNodes.cache.textContent = '—';
++      pathNodes.transport.textContent = tr('LAN DNS redirect · {0}', external.protocols.join('/').toUpperCase());
++      pathNodes.resolver.textContent = external.service + ' · ' + external.interface + ':' + external.source_port + ' → :' + external.target_port;
++    }
++  }
+diff --git a/zte-agent/ui/esim.js b/zte-agent/ui/esim.js
+--- a/zte-agent/ui/esim.js
++++ b/zte-agent/ui/esim.js
+@@ -11,0 +12 @@
++  let inventoryError = "";
+@@ -46 +47,2 @@
+-  function acceptInventory(data){const next=E.inventory(data);if(E.older(next,inventory))return false;inventory=next;drawProfiles();render();return true;}
++  function acceptInventory(data){
++    inventoryError = "";const next=E.inventory(data);if(E.older(next,inventory))return false;inventory=next;drawProfiles();render();return true;}
+@@ -70,0 +73,4 @@
++  const retryInventory = button(tr('Retry reading profiles'),() => load());
++  const inventoryIssue = el('p','dashboard-esim-feedback');
++  inventoryIssue.setAttribute('role','status');
++  dashboardStatus.after(inventoryIssue,retryInventory);
+@@ -71,0 +78,3 @@
++    retryInventory.hidden = !inventoryError;
++    retryInventory.disabled = loading || !online();
++    inventoryIssue.textContent = inventoryError;
+@@ -73 +82 @@
+-    dashboardStatus.textContent=passwordRequired ? tr('Set an agent password before switching profiles.') : pendingSwitch && !pendingSwitch.observed ? tr('Waiting for the router to acknowledge the switch.') : E.switchBusy(switchState) ? E.switchMessage(switchState) : E.downloadBusy(download) ? tr("Profile download · {0}. Open eSIM management to review or cancel it.", E.stepLabel(download.step)) : switchState.state!=='idle' ? E.switchMessage(switchState) : inventory ? tr('Tap an inactive ISP name to switch. Confirmation is always required.') : tr('Waiting for eSIM profiles.');
++    dashboardStatus.textContent=passwordRequired ? tr('Set an agent password before switching profiles.') : pendingSwitch && !pendingSwitch.observed ? tr('Waiting for the router to acknowledge the switch.') : E.switchBusy(switchState) ? E.switchMessage(switchState) : E.downloadBusy(download) ? tr("Profile download · {0}. Open eSIM management to review or cancel it.", E.stepLabel(download.step)) : switchState.state!=='idle' ? E.switchMessage(switchState) : inventory ? tr('Tap an inactive ISP name to switch. Confirmation is always required.') : inventoryError ? tr('Unable to read eSIM management information') : tr('Waiting for eSIM profiles.');
+@@ -98 +107 @@
+-    attempted=true;loading=true;const epoch=UI.epoch;say(feedback,tr('Reading profiles from the eSIM card…'));render();
++    inventoryError="";attempted=true;loading=true;const epoch=UI.epoch;say(feedback,tr('Reading profiles from the eSIM card…'));render();
+@@ -100 +109,4 @@
+-    catch(error){if(UI.current(epoch))say(feedback,tr("Profiles unavailable. {0}. Check that a compatible eSIM card is installed, then try “Read profiles”.", error.message),true);}
++    catch(error){if(UI.current(epoch)){
++      inventoryError = /SimFileNotFound/.test(error.message) ? tr('The current card did not provide eSIM management access.') : error.message;
++      say(feedback,tr("Profiles unavailable. {0}. Check that a compatible eSIM card is installed, then try “Read profiles”.", error.message),true);
++    }}
+@@ -172 +184 @@
+-  UI.track({route:'network/esim',get loaded(){return attempted;},get dirty(){return renameDirty || activationDirty;},load,clear(){inventory=null;chip=null;receipts=null;switchState={state:'idle'};download={state:'idle'};attempted=false;loading=false;chipLoading=false;qrBusy=false;pendingSwitch=null;pendingDownload=false;refreshQueued=false;renameId=null;renameBaseline='';renameDirty=false;passwordRequired=false;lastStatusAt=null;sourceAvailable=false;agentInstance=null;downloadRevision++;clearCodes();renameInput.value='';renameChoice.replaceChildren();rename.dataset.dirty='false';cards.clear();profileKeys.clear();keyProfiles.clear();nextProfileKey=0;profileList.replaceChildren();for(const node of [feedback,renameFeedback,addFeedback,downloadFeedback,chipFeedback,receiptFeedback])say(node,tr('Unlock the console to read eSIM information.'));say(dashboardFeedback,tr('Unlock the console to switch eSIM profiles.'));drawProfiles();render();}});
++  UI.track({route:'network/esim',get loaded(){return attempted;},get dirty(){return renameDirty || activationDirty;},load,clear(){inventoryError="";inventory=null;chip=null;receipts=null;switchState={state:'idle'};download={state:'idle'};attempted=false;loading=false;chipLoading=false;qrBusy=false;pendingSwitch=null;pendingDownload=false;refreshQueued=false;renameId=null;renameBaseline='';renameDirty=false;passwordRequired=false;lastStatusAt=null;sourceAvailable=false;agentInstance=null;downloadRevision++;clearCodes();renameInput.value='';renameChoice.replaceChildren();rename.dataset.dirty='false';cards.clear();profileKeys.clear();keyProfiles.clear();nextProfileKey=0;profileList.replaceChildren();for(const node of [feedback,renameFeedback,addFeedback,downloadFeedback,chipFeedback,receiptFeedback])say(node,tr('Unlock the console to read eSIM information.'));say(dashboardFeedback,tr('Unlock the console to switch eSIM profiles.'));drawProfiles();render();}});
+diff --git a/zte-agent/ui/index.html b/zte-agent/ui/index.html
+--- a/zte-agent/ui/index.html
++++ b/zte-agent/ui/index.html
+@@ -30,0 +31,19 @@
++    <section id="m2-panel" data-views="dashboard/overview" class="m2" aria-labelledby="m2-title" hidden>
++      <header><div class="m5-title">
++          <div><h2 id="m2-title">三地互联</h2><span id="m2-state" role="status">读取中</span></div>
++          <div class="m5-caption"><span class="m5-tag">M7 · 只读</span><span id="m5-focus"></span><span id="m5-clock"></span></div>
++        </div>
++        <button id="m2-refresh" type="button" aria-label="重新读取本地状态">刷新</button></header>
++      <div class="m2-sites" id="m2-sites"></div>
++      <div class="m2-line" id="m2-line"></div>
++      <div id="m5-services" class="m5-services" role="group" aria-label="代理下行与目标响应"></div>
++      <details><summary>查看线路、业务与流量</summary>
++        <div class="m2-info" id="m2-links"></div>
++        <h3>代理观测</h3><div class="m2-info" id="m2-proxy"></div>
++        <p id="m2-note"></p>
++        <h3>接口累计流量</h3><div class="m2-info" id="m2-flow"></div>
++        <p>按接口分别显示，单位按 1024 换算。隧道、热点与蜂窝可能记录同一份数据，请勿相加。</p>
++        <nav aria-label="管理入口"><a href="#network/vpn">WireGuard</a><a href="#network/tailscale">Tailscale</a><a href="#network/proxy">代理面板与业务检测</a><a href="#network/appdpi">应用流量</a><a href="http://192.0.2.1:2333/" target="_blank" rel="noopener noreferrer" id="m2-advanced" hidden>高级面板 ↗</a></nav>
++      </details>
++    </section>
++
+diff --git a/zte-agent/ui/navigation.js b/zte-agent/ui/navigation.js
+--- a/zte-agent/ui/navigation.js
++++ b/zte-agent/ui/navigation.js
+@@ -27 +27 @@
+-      {id:'vpn',label:tr('WireGuard VPN'),title:tr('WireGuard VPN'),description:tr('Import a split-tunnel profile and inspect native kernel handshakes and traffic.')},
++      {id:'vpn',label:tr('WireGuard VPN'),title:tr('WireGuard VPN'),description:'核对三地路径、主备探测、内核握手和流量。'},
+diff --git a/zte-agent/ui/proxy.js b/zte-agent/ui/proxy.js
+--- a/zte-agent/ui/proxy.js
++++ b/zte-agent/ui/proxy.js
+@@ -7,0 +8,89 @@
++  (()=>{
++  // Hand off only a single-use panel code to the expected, opened window.
++  const hub=UI.panel(route,'m3-health','业务与代理','先看现有连接的新增下行，按需检查服务响应。');
++  hub.classList.add('m3');directory.before(hub);
++  const buttons=el('div','m3-actions'), refresh=button('读取本机',()=>run(false)),fire=button('检测三个服务',()=>run(true),'primary');
++  const go=button('打开代理面板 ↗',openPanel);
++  const banner=el('div','m3-hero'),copy=el('div'),head=el('h3','','等待本机数据'),sub=el('p','','只读取控制器的匿名汇总。');
++  copy.append(head,sub);banner.append(copy,go);hub.append(banner);
++  const cards3=el('div','m3-grid'), status=el('p','panel-note');status.setAttribute('role','status');
++  buttons.append(refresh,fire);hub.append(cards3,buttons,status);
++  hub.append(el('p','panel-note','检测通过本机 7890 分别验证目标的 HTTPS 响应。每次最多三个请求，90 秒内复用结果。不会登录、切换节点或断开连接。'));
++  let revision=0,inFlight=false,activeUntil=0,stamp=0,popup=null,expires=0,done=false;
++  const sameEntry=location.origin==='http://192.0.2.1:6060', panelHost='http://192.0.2.1:9090';
++  go.hidden=!sameEntry;
++  const opened=new Set();
++  window.addEventListener('m3:lock',()=>{
++    for(const w of opened){try{if(!w.closed)w.postMessage('u60-lock-v3',panelHost)}catch{}}
++    opened.clear();done=true;popup=null;
++  });
++  function openPanel(){
++    if(API.locked||!sameEntry)return;
++    done=false;expires=performance.now()+22000;
++    for(const w of opened)if(w.closed)opened.delete(w);
++    popup=window.open(panelHost+'/ui/','_blank');
++    if(popup)opened.add(popup);
++    if(!popup)status.textContent='请允许此网站打开面板窗口。';
++    else status.textContent='正在向单独的代理面板授权。';
++  }
++  window.addEventListener('message',async event=>{
++    if(done||!popup||popup.closed||event.source!==popup||event.origin!==panelHost||event.data!=='u60-panel-ready-v3'||API.locked||performance.now()>expires)return;
++    const target=popup,j=revision;done=true;
++    try{
++      const r=await API.request('/api/u60/m3/panel',{method:'POST',timeoutMs:4000});
++      if(API.locked||target!==popup||revision!==j||!r?.code)return;
++      target.postMessage({type:'u60-panel-v3',code:r.code},panelHost);
++      status.textContent='已发送一次性授权。锁定 6060 后面板授权会失效。';
++    }catch{status.textContent='授权失败，请确认已登录，再从此页重试。'}
++  });
++  const services={ai:'AI · OpenAI',google:'Google',tg:'Telegram'};
++  const results={expected:'探测通过',web_response:'网页有响应',auth_required:'需要登录凭据',access:'访问受限',rate_limit:'请求受限',redirect:'返回重定向',remote_error:'服务端异常',other_response:'响应待核对',connect_tls:'连接或证书待查',timeout:'请求超时',no_http:'未收到响应'};
++  function update(){
++    const wait=Math.ceil((activeUntil-performance.now())/1000);
++    fire.disabled=inFlight||wait>0||API.locked;refresh.disabled=inFlight||API.locked;
++    fire.textContent=wait>0?'可复测 · '+wait+' 秒':'检测三个服务';
++  }
++  function drawHealth(s){
++    if(s?.version!==3||s.groups?.length!==3)throw new Error('missing');
++    stamp=performance.now();activeUntil=stamp+1000*(s.cooldown_s??0);cards3.replaceChildren();
++    const age=s.test_age_s;
++    const count=s.groups.filter(v=>v.last_progress_s!=null).length;
++    head.textContent=s.local?count?'近期有 '+count+' 类业务收到新增下行':'已连接本机控制器':'本机观测待核对';
++    sub.textContent='仅按域名归类，同一连接连续读数增加才计为新增下行。';
++    for(const d of s.groups){
++      const t=d.test, item=el('article','m3-card'),r=el('div','m3-row');
++      const label=t?results[t.result]??'待核对':d.last_progress_s!=null?'有新增下行':'尚未检测';
++      item.dataset.tone=!t?d.last_progress_s!=null?'backup':'muted':['expected','web_response'].includes(t.result)?'good':t.result==='auth_required'?'backup':'warn';
++      r.append(el('b','',services[d.role]),el('span','m3-tag',t?.http?'HTTP '+t.http:t?'检查响应':'本机观测'));
++      item.append(r,el('div','m3-path',label));
++      for(const [n,v] of [['在用连接',d.active??'—'],['新增下行',d.last_progress_s!=null?d.last_progress_s+' 秒前':'待观察'],['最近抽测',t?age+' 秒前 · '+t.ms+' ms':'—']]){
++        const line=el('div','m3-row');line.append(el('span','',n),el('span','',String(v)));item.append(line);
++      }
++      cards3.append(item);
++    }
++    status.textContent=(s.cache_hit?'复用近期结果。':'')+(age==null?'未发起外网检测。':age>300?'以前的结果已过期。':'检测结果仅代表服务响应，不验证账号、登录或配额。');
++  }
++  async function run(active){
++    if(API.locked||inFlight||!API.connected||!window.OpenU60Navigation||OpenU60Navigation.current.key!==route)return;
++    if(active&&performance.now()<activeUntil)return;
++    const j=revision;inFlight=true;update();
++    if(active)status.textContent='正在验证 OpenAI、Google 和 Telegram 的 HTTPS 响应…';
++    try{
++      const answer=await API.request('/api/u60/m3/business',{method:active?'POST':'GET',timeoutMs:active?16000:4800});
++      if(j===revision&&!API.locked)drawHealth(answer);
++    }catch{
++      if(j===revision){cards3.replaceChildren();head.textContent='本次未取得有效数据';status.textContent='暂时无法读取，请检查控制台连接。'}
++    }finally{if(j===revision){inFlight=false;update()}}
++  }
++  const clearHealth=()=>{revision++;inFlight=false;cards3.replaceChildren();head.textContent='等待本机数据';status.textContent='';stamp=0;popup=null;done=true;activeUntil=0;update()};
++  UI.track({route,load:()=>run(false),get loaded(){return !!stamp;},get dirty(){return false},clear:clearHealth});
++  document.addEventListener('visibilitychange',()=>{if(!document.hidden)run(false)});
++  window.addEventListener('dashboard:navigate',()=>{if(!document.hidden)run(false)});
++  setInterval(()=>{
++    if(API.locked||document.hidden||OpenU60Navigation.current.key!==route)return;
++    update();
++    if(!API.connected&&stamp&&performance.now()-stamp>30000){cards3.replaceChildren();head.textContent='控制台连接中断，请等待新样本';stamp=0;}
++    if(performance.now()-stamp>12000)run(false)
++  },1000);
++
++  })();
+@@ -15,0 +105,6 @@
++      if (data.external_instance?.running) {
++        const card = el('article','proxy-card');
++        card.append(el('h3','',tr('Existing device Mihomo')), el('span','service-tag',tr('Running')),
++          el('p','panel-note',tr('External instance · read only')));
++        cards.append(card);
++      }
+@@ -17 +112 @@
+-        const card=el('article','proxy-card'),name=el('h3','',item.name||item.id),state=el('span','service-tag',item.running?tr('Running'):item.installed?tr('Stopped'):tr('Not installed'));
++        const card=el('article','proxy-card'),name=el('h3','',item.id==='mihomo' ? tr('Console-managed Mihomo') : item.name||item.id),state=el('span','service-tag',item.running?tr('Running'):item.installed?tr('Stopped'):tr('Not installed'));
+@@ -29 +124 @@
+-  const proxy=service('proxy','mihomo',tr('Manage this service’s YAML configuration, routing mode and proxy groups.'),{endpoint:'proxy/mihomo',route});
++  const proxy=service('proxy',tr('Console-managed Mihomo'),tr('Manage this service’s YAML configuration, routing mode and proxy groups.'),{endpoint:'proxy/mihomo',route});
+@@ -211 +306,2 @@
+-    if(!d.installed||!d.configured){startHint.append(el('span','',d.installed?tr('Import and save a configuration before starting this service.'):tr('Install this service before importing its configuration.')),button(d.installed?tr('Open configuration'):tr('Installation'),()=>show(d.installed?'configuration':'installation')));}
++    if(d.external_instance?.running) startHint.append(el('span','',tr('Existing device Mihomo is running independently.')));
++    if(!d.external_instance?.running && (!d.installed||!d.configured)){startHint.append(el('span','',d.installed?tr('Import and save a configuration before starting this service.'):tr('Install this service before importing its configuration.')),button(d.installed?tr('Open configuration'):tr('Installation'),()=>show(d.installed?'configuration':'installation')));}
+diff --git a/zte-agent/ui/remote-services.js b/zte-agent/ui/remote-services.js
+--- a/zte-agent/ui/remote-services.js
++++ b/zte-agent/ui/remote-services.js
+@@ -87 +87 @@
+-  ts.guard(submit(tf,tr('Save network settings'),()=>ts.write('config',{hostname:hostname.value,advertise_routes:routes.value.split(',').map(s=>s.trim()).filter(Boolean),accept_routes:accept.value==='true',tailscale_ssh:ssh.value==='true',hold_wakelock:wake.value==='true'},tr('Apply these Tailscale preferences. Changing subnet routes or SSH can affect remote access.'),{method:'PUT',node:tf})),d=>!d.updating);
++  ts.guard(submit(tf,tr('Save network settings'),()=>ts.write('config',{hostname:hostname.value,advertise_routes:routes.value.split(',').map(s=>s.trim()).filter(Boolean),accept_routes:ts.data?.gateway_mode ? accept.value==='true' : ts.data?.accept_routes===true,tailscale_ssh:ssh.value==='true',hold_wakelock:wake.value==='true'},tr('Apply these Tailscale preferences. Changing subnet routes or SSH can affect remote access.'),{method:'PUT',node:tf})),d=>!d.updating);
+@@ -90,0 +91,4 @@
++  const routePrerequisite = el('small','field-help',tr('Enable kernel gateway mode before accepting subnet routes.'));
++  routePrerequisite.id = 'tailscale-route-prerequisite';
++  accept.parentElement.append(routePrerequisite);
++  accept.setAttribute('aria-describedby',routePrerequisite.id);
+@@ -91,0 +96,2 @@
++    accept.disabled = d.gateway_mode !== true;
++    routePrerequisite.hidden = !accept.disabled;
+diff --git a/zte-agent/ui/routing-model.js b/zte-agent/ui/routing-model.js
+--- a/zte-agent/ui/routing-model.js
++++ b/zte-agent/ui/routing-model.js
+@@ -24,0 +25,6 @@
++    for (const [key, alias] of Object.entries({
++      firewall_switch:'firewall_enable', nat_switch:'nat_enable',
++      dmz_enabled:'dmz_enable', firewall_level:'level'
++    })) {
++      if (!Object.hasOwn(result,key) && Object.hasOwn(result,alias)) result[key] = result[alias];
++    }
+diff --git a/zte-agent/ui/routing.js b/zte-agent/ui/routing.js
+--- a/zte-agent/ui/routing.js
++++ b/zte-agent/ui/routing.js
+@@ -13 +13,2 @@
+-      const data = await request(endpoint);
++      const data = R.normalizeSwitches(await request(endpoint));
++      if (data?.supported === false) return data;
+@@ -15 +16 @@
+-      return R.normalizeSwitches(data);
++      return data;
+@@ -162 +163 @@
+-    values(firewallSummary,{firewall:state(firewall?.firewall_switch),nat:state(firewall?.nat_switch),upnp:state(upnp?.upnp_switch),dmz:firewall?.dmz_enabled===undefined ? tr('Not reported') : enabled(firewall.dmz_enabled) ? firewall.dmz_ip || tr('Address unreported') : tr('Disabled')});stamp(firewallSummary,['firewall_config','upnp_config']);
++    values(firewallSummary,{firewall:state(firewall?.firewall_switch),nat:state(firewall?.nat_switch),upnp:upnp?.supported===false ? tr('Not supported on this firmware') : state(upnp?.upnp_switch),dmz:firewall?.dmz_enabled===undefined ? tr('Not reported') : enabled(firewall.dmz_enabled) ? firewall.dmz_ip || tr('Address unreported') : tr('Disabled')});stamp(firewallSummary,['firewall_config','upnp_config']);
+diff --git a/zte-agent/ui/tests/wireguard.cjs b/zte-agent/ui/tests/wireguard.cjs
+--- a/zte-agent/ui/tests/wireguard.cjs
++++ b/zte-agent/ui/tests/wireguard.cjs
+@@ -3 +3 @@
+-  const requests=[],streams=new Set();let current={supported:true,mode:'split_tunnel',interface:'wg-u60',configured:false,enabled:false,active:false,public_key:null,addresses:[],dns:[],dns_applied:false,mtu:1420,listen_port:null,peers:[],last_error:null};
++  const requests=[],streams=new Set();let current={supported:true,write_allowed:true,inventory_available:true,interfaces:[],mode:'split_tunnel',interface:'wg-u60',configured:false,enabled:false,active:false,public_key:null,addresses:[],dns:[],dns_applied:false,mtu:1420,listen_port:null,peers:[],last_error:null};
+diff --git a/zte-agent/ui/wireguard.js b/zte-agent/ui/wireguard.js
+--- a/zte-agent/ui/wireguard.js
++++ b/zte-agent/ui/wireguard.js
+@@ -18,0 +19,25 @@
++  const inventory = UI.panel(route,'wireguard-inventory',tr('All WireGuard interfaces'),tr('Live interface inventory · read only'));
++  const inventoryList = el('div','wireguard-peer-list');
++  inventory.append(inventoryList);
++  function drawInventory(data) {
++    inventoryList.replaceChildren();
++    if (!data?.inventory_available) {
++      inventoryList.append(el('p','panel-note',tr('WireGuard inventory unavailable')));
++      return;
++    }
++    if (!data.interfaces.length) inventoryList.append(el('p','panel-note',tr('No live WireGuard interfaces')));
++    for (const iface of data.interfaces) {
++      const card = el('article','wireguard-peer');
++      card.append(el('h3','',iface.name),el('p','panel-note',
++        iface.managed ? tr('Managed by this console') : tr('Existing device interface · read only')));
++      for (const peer of iface.peers) {
++        const ownership = peer.managed ? tr('Managed by this console') :
++          peer.in_agent_profile ? tr('In console profile · live interface protected') : tr('External peer');
++        card.append(el('p','panel-note',tr('Peer {0}',peer.index) + ' · ' + ownership + ' · ' +
++          M.handshake(peer.last_handshake_at) + ' · ' + (peer.allowed_ips.join(', ') || '—')));
++      }
++      inventoryList.append(card);
++    }
++    if (data.write_allowed === false) inventoryList.append(el('p','panel-note',
++      tr('Editing is blocked to protect the existing wg-u60 interface.')));
++  }
+@@ -22 +47 @@
+-  function draw(data){current=data||null;const active=!!data?.active,connected=recentHandshake(data),enabled=!!data?.enabled,ready=configured(data);statusPanel.dataset.state=active?'active':enabled?'error':'idle';glyph.dataset.state=active?'active':enabled?'error':'idle';state.textContent=connected?tr('PEER CONNECTED'):active?'ACTIVE':enabled?tr('NEEDS ATTENTION'):'OFF';title.textContent=connected?tr('Peer connected'):active?tr('Tunnel active'):enabled?tr('Tunnel requested, but not active'):ready?tr('Configuration saved'):tr('Not configured');detail.textContent=data?.last_error||(connected?tr('A recent peer handshake confirms the encrypted path is reachable.'):active?tr('The kernel interface and split routes are installed. Waiting for a peer handshake.'):ready?tr('The saved profile is ready when you enable it.'):tr('Import a provider or private-network WireGuard configuration.'));factNodes.interface.textContent=data?.interface||'wg-u60';factNodes.addresses.textContent=Array.isArray(data?.addresses)&&data.addresses.length?data.addresses.join(' · '):'—';factNodes.peers.textContent=Array.isArray(data?.peers)?String(data.peers.length):'—';factNodes.mode.textContent=data?.mode==='split_tunnel'?tr('Split tunnel'):'—';toggle.textContent=enabled?tr('Disable tunnel'):tr('Enable tunnel');toggle.className=`button ${enabled?'danger':'primary'}`;toggle.disabled=loading||!ready||!API.connected;refresh.disabled=loading||!API.connected;drawPeers(data?.peers||[]);say(statusText,data?.last_error?tr("Tunnel needs attention. {0}", data.last_error):connected?tr('Peer handshake is current.'):active?tr('Tunnel is active. Waiting for a peer handshake.'):ready?tr('Configuration is saved.'):tr('No WireGuard configuration is saved.'),!!data?.last_error);}
++  function draw(data){current=data||null;drawInventory(data);save.disabled=!dirty||loading||data?.write_allowed!==true;const active=!!data?.active,connected=recentHandshake(data),enabled=!!data?.enabled,ready=configured(data);statusPanel.dataset.state=active?'active':enabled?'error':'idle';glyph.dataset.state=active?'active':enabled?'error':'idle';state.textContent=connected?tr('PEER CONNECTED'):active?'ACTIVE':enabled?tr('NEEDS ATTENTION'):'OFF';title.textContent=connected?tr('Peer connected'):active?tr('Tunnel active'):enabled?tr('Tunnel requested, but not active'):ready?tr('Configuration saved'):tr('Not configured');detail.textContent=data?.last_error||(connected?tr('A recent peer handshake confirms the encrypted path is reachable.'):active?tr('The kernel interface and split routes are installed. Waiting for a peer handshake.'):ready?tr('The saved profile is ready when you enable it.'):tr('Import a provider or private-network WireGuard configuration.'));factNodes.interface.textContent=data?.interface||'wg-u60';factNodes.addresses.textContent=Array.isArray(data?.addresses)&&data.addresses.length?data.addresses.join(' · '):'—';factNodes.peers.textContent=Array.isArray(data?.peers)?String(data.peers.length):'—';factNodes.mode.textContent=data?.mode==='split_tunnel'?tr('Split tunnel'):'—';toggle.textContent=enabled?tr('Disable tunnel'):tr('Enable tunnel');toggle.className=`button ${enabled?'danger':'primary'}`;toggle.disabled=loading||!ready||!API.connected||data?.write_allowed!==true;refresh.disabled=loading||!API.connected;drawPeers(data?.peers||[]);say(statusText,data?.last_error?tr("Tunnel needs attention. {0}", data.last_error):connected?tr('Peer handshake is current.'):active?tr('Tunnel is active. Waiting for a peer handshake.'):ready?tr('Configuration is saved.'):tr('No WireGuard configuration is saved.'),!!data?.last_error);}
+@@ -24,3 +49,110 @@
+-  async function load(){if(loading||API.locked||!API.connected)return;loading=true;attempted=true;lastLoadStarted=Date.now();refresh.disabled=true;let failure='';try{const data=await request('/api/vpn/wireguard');current=data;}catch(error){failure=tr("WireGuard status unavailable. {0}", error.message);}finally{loading=false;draw(current);if(failure)say(statusText,failure,true);}}
+-  async function toggleTunnel(){if(!current||loading)return;const disabling=!!current.enabled,title=disabling?tr('Disable WireGuard tunnel?'):tr('Enable WireGuard tunnel?'),message=disabling?tr('Tunnel routes will be removed immediately. The saved configuration remains available.'):tr('The saved split routes will be installed. If validation or setup fails, the previous network state is restored.');if(!await confirm(title,message,{label:disabling?tr('Disable tunnel'):tr('Enable tunnel'),destructive:disabling}))return;await mutate(statusText,async live=>{loading=true;draw(current);try{const data=await request(`/api/vpn/wireguard/${disabling?'disable':'enable'}`,json('POST',{}));if(!live())return;current=data;draw(data);}finally{loading=false;if(live())draw(current);}});}
+-  function previewDraft(){dirty=!!textarea.value.trim();importPanel.dataset.dirty=String(dirty);discard.disabled=!dirty;save.disabled=!dirty||loading;const info=M.inspect(textarea.value);preview.hidden=!dirty;if(dirty){preview.replaceChildren(el('strong','',info.hasPrivateKey?tr('Private key detected'):tr('Private key missing')),el('span','',tr("Addresses: {0} · Peers: {1} · MTU {2}", info.addresses.length, info.peers.length, info.mtu)),...(info.peers.some(peer=>peer.allowed.includes('0.0.0.0/0')||peer.allowed.includes('::/0'))?[el('small','error',tr('Default routes are blocked by this safe release.'))]:[]));say(importStatus,tr('Configuration draft stays only in this tab until you save it.'));}else{preview.replaceChildren();say(importStatus,tr('Paste a WireGuard client configuration to begin.'));}}
++  // The saved profile and externally provisioned interfaces have different owners.
++  // Only a recent per-site probe plus a matching kernel route can confirm a path.
++  const meshPanel=UI.panel(route,'m3-mesh','三地互联','按站点核对当前路径、主备探测和内核路由。');
++  meshPanel.classList.add('m3');
++  statusPanel.before(meshPanel);
++  const oldSections=[statusPanel,peersPanel,importPanel,limits,inventory];
++  const m3Hero=el('div','m3-hero'),summary=el('div'),heading=el('h3'),explain=el('p');
++  const readNow=button('刷新状态',()=>load());
++  summary.append(heading,explain);m3Hero.append(summary,readNow);
++  const grid=el('div','m3-grid'),sourceLine=el('div','m3-foot'),foot=el('p','panel-note');
++  const info=el('details','m3-detail'),interfaces=el('div','m3-ifaces'), saved=el('p','panel-note');
++  info.append(el('summary','','内核接口与握手'),interfaces,saved);
++  meshPanel.append(m3Hero,grid,sourceLine,info,foot);
++  heading.setAttribute('role','status');
++  const ageLabel=n=>n<60?Math.floor(n)+' 秒前':Math.floor(n/60)+' 分钟前';
++  const knownInt=x=>Number.isSafeInteger(x)&&x>=0;
++  const displayPath={'wg_u60':'wg_u60','wg-u60':'wg-u60',tailscale0:'tailscale0'};
++  let gen=0,lastCompleteAt=0;
++  function meshDraw(inv,base,full,error=false) {
++    const external=inv?.write_allowed!==true || inv?.interfaces?.some(v=>v.managed===false && ['wg_u60','wg-u60'].includes(v.name));
++    meshPanel.hidden=!external;
++    for(const pane of oldSections)pane.classList.toggle('m3-off',external);
++    grid.replaceChildren();interfaces.replaceChildren();sourceLine.replaceChildren();
++    heading.textContent='等待读取三地状态';explain.textContent='';saved.textContent='';foot.textContent='';
++    if(!external)return false;
++    toggle.disabled=true;save.disabled=true;readNow.disabled=loading||API.locked;
++    const list=inv?.inventory_available&&Array.isArray(inv.interfaces)?inv.interfaces.filter(v=>['wg_u60','wg-u60'].includes(v.name)&&Array.isArray(v.peers)):[];
++    const peers=list.flatMap(v=>v.peers);
++    const snap=full?.version===3 && Array.isArray(full.sites)&&full.sites.length===3;
++    const exact=snap&&knownInt(full.age)&&full.age<=25;
++    const routeSafe=exact&&full.guards===9&&full.layout===true&&[3,4,5].every(n=>full.sites.filter(s=>s?.site===n).length===1);
++    const cache=Number.isFinite(base?.cache_age_s)?base.cache_age_s:0;
++    const previous=!snap&&base?.schema===2&&knownInt(base.sample_age_s)&&base.sample_age_s+cache<=35;
++    let healthy=0,primary=0,backup=0,standby=0,unknown=0,missing=0;
++    for(const n of [3,4,5]){
++      const s=exact?full.sites.find(x=>x.site===n):previous?base.sites?.find(x=>x.site===n):null;
++      const adj=exact?full.age:cache;
++      const matches=s?.path==='wg'?['wg_u60','wg-u60'].includes(s.device):s?.path==='ts'&&s.device==='tailscale0';
++      const valid=!!s&&routeSafe&&s.verified===true&&matches&&knownInt(s.wg_age_s)&&s.wg_age_s+adj<=35;
++      const path=valid?s.path:null;
++      const wg=valid&&s.wg==='up',ts=valid&&s.ts==='up'&&knownInt(s.ts_age_s)&&s.ts_age_s+adj<=300;
++      const p=path==='wg'&&wg,b=path==='ts'&&ts&&s.ts_age_s+adj<=35;
++      if(ts)standby++;
++      if(p)primary++;if(b)backup++;
++      if(p||b)healthy++;else if(!valid||!['wg','ts'].includes(path))unknown++;else missing++;
++      const card=el('article','m3-card');
++      const title=el('div','m3-row');
++      title.append(el('b','','站点 '+n+'.1'),el('span','m3-tag',p?'WG 主线':b?'TS 备用':!valid?'待核对':'路径异常'));
++      card.dataset.tone=p&&ts?'good':b?'backup':!valid?'muted':'warn';
++      const label=el('div','m3-path');
++      const dev=exact&&valid?displayPath[s.device]:null;
++      label.textContent=dev||(!valid?previous?'路径待复核':'等待新样本':path==='ts'?'Tailscale':path==='wg'?'WireGuard':'路径未确认');
++      card.append(title,label);
++      for(const [key,name,limit] of [['wg','WireGuard',35],['ts','Tailscale',300]]){
++        const age=s?.[key+'_age_s'];
++        const recent=knownInt(age)&&age+adj<=limit;
++        const detail=recent?({up:'正常',down:'异常'}[s?.[key]]||'未知')+' · '+ageLabel(age+adj):'暂无新样本';
++        const r=el('div','m3-row');r.append(el('span','',name),el('span','',detail));card.append(r);
++      }
++      const notes={policy_error:'策略执行失败，需核对当前路径',safety:'保护或路由与预期不同',stale:'采样已过期',threshold:'连续失败未到切换阈值',both_down:'主备均异常，保留防漏保护',drill:'演练读数不作为业务状态',no_backup:'备用路径待确认',wait_return:'等待主线连续恢复'};
++      if(exact&&notes[s?.reason])card.append(el('p','m3-warn',notes[s.reason]));
++      grid.append(card);
++    }
++    const inventoryOK=list.length===2;
++    const complete=primary===3&&standby===3&&routeSafe&&!error&&inventoryOK;
++    m3Hero.dataset.tone=complete?'good':missing||standby<3&&unknown===0?'warn':backup?'backup':'muted';
++    heading.textContent=primary===3?'三地均走 WireGuard 主线':backup&&healthy===3?backup+' 站使用 Tailscale 备用':unknown===3?'三地路径暂未确认':healthy+' / 3 站当前路径可达';
++    explain.textContent=previous?'仅有核心探测记录，正在等待内核路由复核。':exact&&!routeSafe?'防漏路由或策略待核对，暂不确认当前路径。':complete?'三地主备探测正常。当前接口由组网服务维护。':error?'读取不完整，已清除旧状态。':missing?'部分站点探测异常，请展开接口状态核对。':standby<3?'备用或路径信息待确认，保留现有组网。':'当前路径和握手分别采集。';
++    for(const part of [inventoryOK?list.length+' 条 WG 接口 · '+peers.length+' 个对端':'接口清单待确认','TS 探测 '+standby+' / 3',exact?'防漏路由 '+(knownInt(full.guards)?full.guards:'—')+' / 9':previous?'核心快照 · 路由待复核':'未取得新快照','只读保护'])
++      sourceLine.append(el('span','',part));
++    for(const v of list.sort((a,b)=>a.name==='wg_u60'?-1:1)){
++      const part=el('section','m3-interface');part.append(el('h3','',v.name+' · '+v.peers.length+' 个对端'));
++      for(const [i,p] of v.peers.entries()){
++        const cell=el('div','m3-peer');
++        const t=Number(p.last_handshake_at),now=Math.floor(Date.now()/1000);
++        const age=!Number.isFinite(t)||t<=0?'暂无握手':t>now+5?'时间待校准':M.handshake(t,now);
++        const sites=[3,4,5].filter(n=>p.allowed_ips?.includes('198.18.'+n+'.0/24'));
++        cell.append(el('b','','对端 '+(i+1)),el('span','',sites.length?sites.map(n=>n+'.1').join('、')+' 所在网段':'其他网段'),el('span','',age),
++          el('span','','收 '+M.bytes(p.rx_bytes)+' · 发 '+M.bytes(p.tx_bytes)));
++        part.append(cell);
++      }
++      interfaces.append(part);
++    }
++    saved.textContent=inv?.configured?'控制台另存有 '+(inv.peers?.length??0)+' 个对端的配置。它没有接管现有接口。':'未确认控制台配置归属。';
++    foot.textContent='站点状态按实际路径判断。授权网段可以重叠，空闲对端未握手不代表三地断线。为防误操作，此页不提供启停和导入。';
++    return true;
++  }
++  async function load(){
++    if(loading||API.locked||!API.connected)return;
++    const epoch=++gen;loading=true;attempted=true;lastLoadStarted=Date.now();refresh.disabled=readNow.disabled=true;
++    const [w,m,a]=await Promise.allSettled(['/api/vpn/wireguard','/api/u60/m2','/api/u60/m3/mesh'].map(path=>request(path,{timeoutMs:4000})));
++    if(epoch!==gen||API.locked)return;
++    loading=false;lastCompleteAt=performance.now();
++    current=w.value??null;
++    if(!meshDraw(current,m.value,a.value,w.status!=='fulfilled'||(m.status!=='fulfilled'&&a.status!=='fulfilled')))draw(current);
++    else readNow.disabled=false;
++  }
++  function clearMesh(){
++    gen++;current=null;attempted=false;loading=false;lastCompleteAt=0;clearDraft();draw(null);
++    info.open=false;meshDraw(null,null,null);
++  }
++  setInterval(()=>{
++    if(document.hidden||API.locked||OpenU60Navigation.current.key!==route||dirty)return;
++    if(!meshPanel.hidden&&lastCompleteAt&&performance.now()-lastCompleteAt>35000){lastCompleteAt=0;meshDraw(null,null,null,true)}
++    if(Date.now()-lastLoadStarted>=9500)refreshVisible();
++  },2500);
++  window.addEventListener('dashboard:navigate',()=>{if(OpenU60Navigation.current.key===route)refreshVisible()});
++
++  async function toggleTunnel(){if(current?.write_allowed!==true||loading)return;const disabling=!!current.enabled,title=disabling?tr('Disable WireGuard tunnel?'):tr('Enable WireGuard tunnel?'),message=disabling?tr('Tunnel routes will be removed immediately. The saved configuration remains available.'):tr('The saved split routes will be installed. If validation or setup fails, the previous network state is restored.');if(!await confirm(title,message,{label:disabling?tr('Disable tunnel'):tr('Enable tunnel'),destructive:disabling}))return;await mutate(statusText,async live=>{loading=true;draw(current);try{const data=await request(`/api/vpn/wireguard/${disabling?'disable':'enable'}`,json('POST',{}));if(!live())return;current=data;draw(data);}finally{loading=false;if(live())draw(current);}});}
++  function previewDraft(){dirty=!!textarea.value.trim();importPanel.dataset.dirty=String(dirty);discard.disabled=!dirty;save.disabled=!dirty||loading||current?.write_allowed!==true;const info=M.inspect(textarea.value);preview.hidden=!dirty;if(dirty){preview.replaceChildren(el('strong','',info.hasPrivateKey?tr('Private key detected'):tr('Private key missing')),el('span','',tr("Addresses: {0} · Peers: {1} · MTU {2}", info.addresses.length, info.peers.length, info.mtu)),...(info.peers.some(peer=>peer.allowed.includes('0.0.0.0/0')||peer.allowed.includes('::/0'))?[el('small','error',tr('Default routes are blocked by this safe release.'))]:[]));say(importStatus,tr('Configuration draft stays only in this tab until you save it.'));}else{preview.replaceChildren();say(importStatus,tr('Paste a WireGuard client configuration to begin.'));}}
+@@ -29 +161 @@
+-  function refreshVisible(){if(document.hidden||dirty||loading||API.locked||!API.connected||OpenU60Navigation.current.key!==route||Date.now()-lastLoadStarted<1000)return;load();}
++  function refreshVisible(){if(document.hidden||dirty||loading||API.locked||!API.connected||OpenU60Navigation.current.key!==route||Date.now()-lastLoadStarted<7000)return;load();}
+@@ -35,2 +167,2 @@
+-  UI.track({route,get loaded(){return attempted;},get dirty(){return dirty;},load,clear(){current=null;attempted=false;loading=false;clearDraft();draw(null);}});
+-  draw(null);previewDraft();
++  UI.track({route,get loaded(){return attempted;},get dirty(){return dirty;},load,clear:clearMesh});
++  draw(null);previewDraft();meshDraw(null,null,null);

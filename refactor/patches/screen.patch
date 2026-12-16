@@ -1,0 +1,568 @@
+diff --git a/u60-screen/assets/catalog.json b/u60-screen/assets/catalog.json
+--- a/u60-screen/assets/catalog.json
++++ b/u60-screen/assets/catalog.json
+@@ -2047 +2047 @@
+-      "title": "连通性检测",
++      "title": "三地互联",
+@@ -2049 +2049 @@
+-      "description": "查看 节点小宝 连接、子网路由与目标连通性。",
++      "description": "查看三地的 WireGuard 主路径和 Tailscale 备用路径。",
+@@ -2054 +2054 @@
+-        "GET /api/nodebaby/status"
++        "GET /api/u60/m2"
+diff --git a/u60-screen/src/agent/http.rs b/u60-screen/src/agent/http.rs
+--- a/u60-screen/src/agent/http.rs
++++ b/u60-screen/src/agent/http.rs
+@@ -49,0 +50 @@
++    #[cfg(test)]
+@@ -50,0 +52,3 @@
++        Self::open(address, false)
++    }
++    pub fn open(address: SocketAddr, local: bool) -> anyhow::Result<Self> {
+@@ -56,0 +61,2 @@
++        #[cfg(not(unix))]
++        anyhow::ensure!(!local, "local credentials require the private Unix socket");
+@@ -58,2 +64,6 @@
+-            Client::builder()
+-                .no_proxy()
++            let client = Client::builder().no_proxy();
++            #[cfg(unix)]
++            let client = if local {
++                client.unix_socket("/tmp/u60-m2/screen.sock")
++            } else { client };
++            client
+@@ -65 +75 @@
+-            base: format!("http://{address}"),
++            base: if local { "http://localhost".into() } else { format!("http://{address}") },
+diff --git a/u60-screen/src/agent/mod.rs b/u60-screen/src/agent/mod.rs
+--- a/u60-screen/src/agent/mod.rs
++++ b/u60-screen/src/agent/mod.rs
+@@ -14 +13,0 @@
+-    io::Read,
+@@ -177 +176 @@
+-        let api = http::Api::new(config.address)?;
++        let api = http::Api::open(config.address, config.local_credentials)?;
+@@ -294,0 +294 @@
++    let mut retry_local = false;
+@@ -326,0 +327,4 @@
++            _ = tokio::time::sleep_until(tokio::time::Instant::from_std(login_after)), if retry_local => {
++                retry_local = false;
++                blocked = false;
++            }
+@@ -405 +409 @@
+-                        token = Some(value); blocked = false;
++                        token = Some(value); blocked = false; retry_local = false;
+@@ -410 +414,4 @@
+-                        blocked = true; status(&shared, Status::Login);
++                        retry_local = config.local_credentials && matches!(error, Error::Unavailable | Error::Busy(_));
++                        if retry_local { login_after = login_after.max(Instant::now() + Duration::from_secs(3)); }
++                        blocked = true;
++                        status(&shared, if retry_local { Status::Reconnecting } else { Status::Login });
+@@ -610,3 +617 @@
+-// Only the root-owned on-device process is a credential provider. This reads
+-// its existing configured password without copying it to a second config or
+-// exposing it through arguments/logs. The HTTP login and token rules still apply.
++#[cfg(test)]
+@@ -617,46 +622,2 @@
+-    for entry in fs::read_dir("/proc")?.flatten() {
+-        if !entry
+-            .file_name()
+-            .to_string_lossy()
+-            .bytes()
+-            .all(|b| b.is_ascii_digit())
+-        {
+-            continue;
+-        }
+-        let path = entry.path();
+-        let Ok(exe) = fs::read_link(path.join("exe")) else {
+-            continue;
+-        };
+-        if ![
+-            Path::new("/data/zte-agent"),
+-            Path::new("/data/local/tmp/zte-agent"),
+-        ]
+-        .iter()
+-        .any(|provider| provider_executable(&exe, provider))
+-        {
+-            continue;
+-        }
+-        #[cfg(unix)]
+-        {
+-            use std::os::unix::fs::MetadataExt;
+-            if fs::metadata(&path)?.uid() != 0 {
+-                continue;
+-            }
+-        }
+-        let mut env = Zeroizing::new(Vec::new());
+-        fs::File::open(path.join("environ"))?
+-            .take(256 * 1024)
+-            .read_to_end(&mut env)?;
+-        for item in env.split(|b| *b == 0) {
+-            if let Some(password) = item.strip_prefix(b"ZTE_AGENT_PASSWORD=") {
+-                anyhow::ensure!(
+-                    !password.is_empty() && password.len() <= 1024,
+-                    "invalid local credential"
+-                );
+-                return Ok(Zeroizing::new(std::str::from_utf8(password)?.to_owned()));
+-            }
+-        }
+-    }
+-    anyhow::bail!("local agent credentials unavailable")
+-}
+-
++    Ok(Zeroizing::new(crate::credential::read()?))
++}
+diff --git a/u60-screen/src/agent/network.rs b/u60-screen/src/agent/network.rs
+--- a/u60-screen/src/agent/network.rs
++++ b/u60-screen/src/agent/network.rs
+@@ -76,0 +77,4 @@
++            Some("running") if self.status().is_some_and(|v|v["schema"]==2) => "三地主备正常",
++            Some("fallback") => "正在使用备用",
++            Some("attention") => "部分路径待查",
++            Some("unknown") => "等待有效采样",
+@@ -80 +84 @@
+-            Some("needs_login" | "awaiting_setup") => "需要登录 节点小宝",
++            Some("needs_login" | "awaiting_setup") => "需要登录 Tailscale",
+@@ -124,5 +128,12 @@
+-        let mut rows = vec![("节点小宝".into(), self.label().into())];
+-        if let Some(status) = self.status() {
+-            rows.push(("本机隧道".into(), if status["tunnel_present"] == true {
+-                "NodeBabyLink 已创建".into()
+-            } else { "尚未创建".into() }));
++        let mut rows = Vec::new();
++        if let Some(v)=self.status().filter(|s|s["schema"]==2 && s["sites"].as_array().is_some_and(|a|a.len()==3)) {
++            for (i,site) in v["sites"].as_array().unwrap().iter().enumerate(){
++                let path=match site["path"].as_str() {Some("wg")=>"WG",Some("ts")=>"TS",_=>"?"};
++                let status=match site["state"].as_str(){
++                    Some("primary")=>"主备正常",Some("backup")=>"备用接管",Some("degraded")=>"路径待查",_=>"状态未知"
++                };
++                rows.push((format!("{} 站",3+i),format!("{path} · {status}")));
++            }
++            rows.push(("代理控制器".into(),match v["proxy"]["state"].as_str(){Some("observed")=>"可读",Some("attention")=>"待查",_=>"未知"}.into()));
++        } else {
++            rows.push(("远端连通性".into(),"尚未验证".into()));
+@@ -130,2 +140,0 @@
+-        rows.push(("远端连通性".into(), "尚未验证 · 请实际访问目标".into()));
+-        rows.push(("管理入口".into(), "节点小宝 App / 网页控制台".into()));
+@@ -152,0 +162,5 @@
++        network.accept_status(Ok(json!({"schema":2,"state":"fallback","sites":[
++            {"path":"wg","state":"primary"},{"path":"ts","state":"backup"},{"path":"?","state":"unknown"}
++        ]})));
++        assert_eq!(network.rows("")[1].1,"TS · 备用接管");
++        assert_eq!(network.rows("")[2].1,"? · 状态未知");
+diff --git a/u60-screen/src/app.rs b/u60-screen/src/app.rs
+--- a/u60-screen/src/app.rs
++++ b/u60-screen/src/app.rs
+@@ -104,0 +105,24 @@
++// Consecutive atomic renames can land on the same filesystem clock tick.
++// Compare identity too, keeping the single stat per normal settings check.
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++struct PrefStamp {
++    modified: std::time::SystemTime,
++    size: u64,
++    #[cfg(unix)]
++    identity: (u64, u64, i64, i64),
++}
++impl PrefStamp {
++    fn read(path: &std::path::Path) -> Option<Self> {
++        #[cfg(unix)]
++        use std::os::unix::fs::MetadataExt;
++        let meta = std::fs::symlink_metadata(path).ok()?;
++        if !meta.is_file() { return None; }
++        Some(Self {
++            modified: meta.modified().ok()?,
++            size: meta.len(),
++            #[cfg(unix)]
++            identity: (meta.dev(), meta.ino(), meta.ctime(), meta.ctime_nsec()),
++        })
++    }
++}
++
+@@ -126 +150 @@
+-    prefs_stamp: Option<std::time::SystemTime>,
++    prefs_stamp: Option<PrefStamp>,
+@@ -253 +277 @@
+-                title = "节点小宝状态".into();
++                title = "三地互联".into();
+@@ -256,0 +281 @@
++                self.home.m5.refresh();
+@@ -267 +292 @@
+-                        crate::i18n::tr("节点小宝 在线，远端网络不可达"),
++                        crate::i18n::tr("Tailscale 在线，远端网络不可达"),
+@@ -271 +296 @@
+-                        crate::i18n::tr("节点小宝 连接等待网络"),
++                        crate::i18n::tr("Tailscale 连接等待网络"),
+@@ -536 +561,3 @@
+-                    self.prefs_stamp = std::fs::metadata(path).and_then(|m| m.modified()).ok();
++                    // The writer lock has already been released. A newer
++                    // browser save may now own the path. Revalidate once.
++                    self.prefs_stamp = None;
+@@ -571 +598 @@
+-        let stamp = std::fs::metadata(path).and_then(|m| m.modified()).ok();
++        let stamp = PrefStamp::read(path);
+@@ -575 +601,0 @@
+-        self.prefs_stamp = stamp;
+@@ -578,0 +605,5 @@
++        // Don't cache failed reads or a stamp for an update we haven't parsed.
++        if stamp != PrefStamp::read(path) { return; }
++        self.prefs_stamp = stamp;
++        let baseline = serde_json::to_value(&prefs).unwrap();
++        if baseline == self.prefs_baseline { return; }
+@@ -580 +611 @@
+-        self.prefs_baseline = serde_json::to_value(&prefs).unwrap();
++        self.prefs_baseline = baseline;
+@@ -655 +686 @@
+-                "节点小宝",
++                "Tailscale",
+@@ -792,0 +824 @@
++            && !self.home.m5.enabled
+@@ -796 +828 @@
+-            && self.network.last_refresh.elapsed() >= Duration::from_secs(30)
++            && self.network.last_refresh.elapsed() >= Duration::from_secs(15)
+@@ -799 +831 @@
+-            if let Err(error) = agent.call(1, crate::agent::Request::get("/api/nodebaby/status")) {
++            if let Err(error) = agent.call(1, crate::agent::Request::get("/api/u60/m2")) {
+@@ -834,0 +867,11 @@
++        let visible = active && !ui.get_pin_visible() && summaries_live && (on_network ||
++            (home_visible && self.prefs.home.show_services && self.prefs.home.show_tailscale));
++        self.home.m5.update(visible);
++        if self.home.m5.enabled {
++            self.home.render(ui, &self.prefs.home, Some(&snapshot));
++            if on_network {
++                let p=crate::m5::panel(self.home.m5.value());
++                self.render_m5(ui,p);
++            }
++            return;
++        }
+@@ -847 +890,18 @@
+-        ui.set_probe_note(crate::i18n::tr("每 30 秒读取本机服务和隧道状态；远端可达性请实际访问确认。").into());
++        ui.set_probe_note(crate::i18n::tr("WG 为主，TS 为备。每 15 秒读取网关探测记录，具体业务需单独验证。").into());
++    }
++
++    pub fn render_m5(&mut self, ui:&Screen, p:crate::m5::Panel) {
++        ui.set_m5_active(true);
++        ui.set_tailnet_status(p.title.into());
++        ui.set_tailnet_online(p.ok);
++        ui.set_m5_summary(p.sub.into());
++        ui.set_m5_stamp(p.stamp.into());
++        ui.set_probe_note(p.note.into());
++        if self.network_rows!=p.rows {
++            self.network_rows=p.rows.clone();
++            ui.set_tailnet_readings(crate::ui_model::reconcile(
++                ui.get_tailnet_readings(),
++                p.rows.into_iter().map(|(k,v)|reading(&k,&v)).collect(),
++                |row|row.label.clone(),
++            ));
++        }
+@@ -1362,3 +1422 @@
+-            prefs_stamp: prefs_path
+-                .as_ref()
+-                .and_then(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok()),
++            prefs_stamp: None,
+@@ -1467,0 +1526,4 @@
++            if s.page=="tailscale-network" && s.home.m5.enabled {
++                s.home.m5.refresh();
++                return;
++            }
+@@ -2025,0 +2088 @@
++        state.home.m5.enabled=config.local_credentials;
+@@ -2147,0 +2211,19 @@
++
++#[cfg(all(unix, test))]
++#[test]
++fn preference_stamp_detects_same_size_same_timestamp_rename() {
++    let root = tempfile::tempdir().unwrap();
++    let a = root.path().join("appearance.json");
++    let b = root.path().join("new");
++    std::fs::write(&a, b"aaaa").unwrap();
++    let before = PrefStamp::read(&a).unwrap();
++    assert_eq!(Some(before), PrefStamp::read(&a));
++    std::fs::write(&b, b"bbbb").unwrap();
++    std::fs::File::open(&b).unwrap().set_modified(before.modified).unwrap();
++    std::fs::rename(&b, &a).unwrap();
++    let after = PrefStamp::read(&a).unwrap();
++    assert_eq!(before.size, after.size);
++    assert_eq!(before.modified, after.modified);
++    assert_ne!(before.identity.1, after.identity.1);
++    assert_ne!(before, after);
++}
+diff --git a/u60-screen/src/device/mod.rs b/u60-screen/src/device/mod.rs
+--- a/u60-screen/src/device/mod.rs
++++ b/u60-screen/src/device/mod.rs
+@@ -182 +182 @@
+-        let root = Path::new("/tmp/u60-dash-run");
++        let root = Path::new("/tmp/u60-m2/display");
+diff --git a/u60-screen/src/home.rs b/u60-screen/src/home.rs
+--- a/u60-screen/src/home.rs
++++ b/u60-screen/src/home.rs
+@@ -18,0 +19 @@
++    pub m5: crate::m5::Cache,
+@@ -27,0 +29 @@
++            m5: Default::default(),
+@@ -97 +99 @@
+-            .filter(|(_, at)| at.elapsed() < Duration::from_secs(65))
++            .filter(|(_, at)| at.elapsed() < Duration::from_secs(if matches!(key,"wireguard"|"tailscale"|"mihomo"){32}else{65}))
+@@ -106,3 +108,8 @@
+-            Ok(v) => {
+-                self.values.insert(key, (v, Instant::now()));
+-            }
++            Ok(v) if key=="m2"=>{
++                let stamp=Instant::now();
++                for id in ["tailscale","wireguard","mihomo"]{
++                    let data=if v["schema"]==2 {v["services"][id].clone()} else {Value::Null};
++                    self.values.insert(id,(data,stamp));
++                }
++            }
++            Ok(v) => { self.values.insert(key, (v, Instant::now())); }
+@@ -118,0 +126 @@
++                if key=="m2" {for id in ["tailscale","wireguard","mihomo"] { self.values.remove(id); }}
+@@ -152,5 +160,2 @@
+-            (
+-                "tailscale",
+-                "/api/nodebaby/status",
+-                home.is_some_and(|prefs| prefs.show_services && prefs.show_tailscale),
+-            ),
++            ("m2", "/api/u60/m2",
++              home.is_some_and(|p|p.show_services && (p.show_tailscale || p.show_wireguard || p.show_mihomo))),
+@@ -171,10 +175,0 @@
+-            ),
+-            (
+-                "wireguard",
+-                "/api/vpn/wireguard",
+-                home.is_some_and(|prefs| prefs.show_services && prefs.show_wireguard),
+-            ),
+-            (
+-                "mihomo",
+-                "/api/ufi-mihomo/status",
+-                home.is_some_and(|prefs| prefs.show_services && prefs.show_mihomo),
+@@ -194 +189 @@
+-            self.due.insert(key, now + Duration::from_secs(30));
++            self.due.insert(key, now + Duration::from_secs(if key=="m2" {15} else {30}));
+@@ -274 +269 @@
+-            ("tailscale", "节点小宝", prefs.show_tailscale, "tailscale-network"),
++            ("tailscale", "Tailscale", prefs.show_tailscale, "tailscale-network"),
+@@ -283,0 +279,5 @@
++                continue;
++            }
++            if key=="tailscale" && !demo && self.m5.enabled {
++                let (label,tag)=crate::m5::badge(self.m5.value());
++                services.push(MenuEntry{id:id.into(),title:"三地互联".into(),subtitle:label.into(),tag:tag.into()});
+@@ -369,42 +369,22 @@
+-        let (ts, path) = summary.next_request(Some(&prefs), false, now).unwrap();
+-        assert_eq!(path, "/api/nodebaby/status");
+-        assert!(
+-            summary.next_request(Some(&prefs), false, now).is_none(),
+-            "one request in flight"
+-        );
+-        summary.receive(ts, Err(Error::Busy(1)));
+-        let (wg, path) = summary.next_request(Some(&prefs), false, now).unwrap();
+-        assert_eq!(path, "/api/vpn/wireguard");
+-        summary.receive(wg, Ok(json!({"active":false})));
+-        let (proxy, path) = summary.next_request(Some(&prefs), false, now).unwrap();
+-        assert_eq!(path, "/api/ufi-mihomo/status");
+-        summary.receive(proxy, Ok(json!({"running":true})));
+-        assert_eq!(
+-            service_state("mihomo", summary.value("mihomo")),
+-            ServiceState::Running
+-        );
+-        let (retry, path) = summary
+-            .next_request(Some(&prefs), false, now + Duration::from_secs(2))
+-            .unwrap();
+-        assert_eq!(path, "/api/nodebaby/status");
+-        assert!(
+-            !summary.receive(ts, Ok(json!({"state":"disabled"}))),
+-            "late replies cannot replace a newer request"
+-        );
+-        summary.receive(retry, Ok(json!({"state":"healthy"})));
+-        assert_eq!(
+-            service_state("tailscale", summary.value("tailscale")),
+-            ServiceState::Running
+-        );
+-        summary.values.get_mut("tailscale").unwrap().1 -= Duration::from_secs(66);
+-        assert_eq!(
+-            service_state("tailscale", summary.value("tailscale")),
+-            ServiceState::Unknown
+-        );
+-        assert!(
+-            summary
+-                .next_request(Some(&prefs), false, now + Duration::from_secs(3))
+-                .is_none()
+-        );
+-    }
+-}
++        let (request,path)=summary.next_request(Some(&prefs),false,now).unwrap();
++        assert_eq!(path,"/api/u60/m2");
++        assert!(summary.next_request(Some(&prefs),false,now).is_none());
++        summary.receive(request,Err(Error::Busy(1)));
++        assert!(summary.next_request(Some(&prefs),false,now).is_none());
++        let (retry,_)=summary.next_request(Some(&prefs),false,now+Duration::from_secs(2)).unwrap();
++        assert!(!summary.receive(request,Ok(json!({"state":"old"}))));
++        assert!(summary.receive(retry,Ok(json!({"schema":2,"services":{
++           "tailscale":{"state":"healthy"},"wireguard":{"active":false,"enabled":true},
++           "mihomo":{"running":true}
++        }}))));
++        assert_eq!(service_state("tailscale",summary.value("tailscale")),ServiceState::Running);
++        assert_eq!(service_state("wireguard",summary.value("wireguard")),ServiceState::Attention);
++        assert_eq!(service_state("mihomo",summary.value("mihomo")),ServiceState::Running);
++        assert!(summary.next_request(Some(&prefs),false,now+Duration::from_secs(3)).is_none());
++        summary.values.get_mut("tailscale").unwrap().1-=Duration::from_secs(33);
++        assert_eq!(service_state("tailscale",summary.value("tailscale")),ServiceState::Unknown);
++        let (req,_)=summary.next_request(Some(&prefs),false,now+Duration::from_secs(19)).unwrap();
++        summary.receive(req,Err(Error::Unavailable));
++        assert_eq!(service_state("mihomo",summary.value("mihomo")),ServiceState::Unknown);
++    }
++}
+diff --git a/u60-screen/src/main.rs b/u60-screen/src/main.rs
+--- a/u60-screen/src/main.rs
++++ b/u60-screen/src/main.rs
+@@ -0,0 +1 @@
++mod credential;
+@@ -2,0 +4,2 @@
++mod view;
++mod m5;
+@@ -64 +67 @@
+-                println!("u60-screen {}", env!("CARGO_PKG_VERSION"));
++                println!("u60-screen {} m7/1", env!("CARGO_PKG_VERSION"));
+@@ -151 +154,14 @@
+-    let opts = options()?;
++    if std::env::args().len()==2 && std::env::args().nth(1).as_deref()==Some("--m5-check") {
++        let v=view::live(false).context("no fresh M5 frame")?;
++        println!("{v}");return Ok(())
++    }
++    let mut opts = options()?;
++    // A software-only rendering of the allowed fields. No display device, real
++    // preferences, login, touch handling, user account or control path.
++    let capture=opts.page.as_deref()==Some("m5-snapshot");
++    if capture{
++        if opts.screenshot.is_none()||opts.prefs.is_some()||opts.device||opts.demo||opts.agent.is_some()||opts.local_agent||opts.probe||opts.probe_features{
++            bail!("M5 capture requires only --screenshot and --page m5-snapshot");
++        }
++        opts.page=Some("tailscale-network".into());
++    }
+@@ -232,0 +249,5 @@
++        }
++        if capture {
++            let v=view::live(false);
++            app.ui.set_demo(false);
++            app.state.borrow_mut().render_m5(&app.ui,m5::panel(v.as_ref()));
+@@ -342,11 +363,6 @@
+-        let hold = || {
+-            let position = LogicalPosition::new(160., 396.);
+-            window.dispatch_event(WindowEvent::PointerPressed {
+-                position,
+-                button: PointerEventButton::Left,
+-            });
+-            std::thread::sleep(std::time::Duration::from_millis(1010));
+-            window.dispatch_event(WindowEvent::PointerReleased {
+-                position,
+-                button: PointerEventButton::Left,
+-            });
++        let swipe = |dy:f32| {
++            let position = LogicalPosition::new(160.,396.);
++            window.dispatch_event(WindowEvent::PointerPressed {position,button:PointerEventButton::Left});
++            let position=LogicalPosition::new(160.,396.-dy);
++            window.dispatch_event(WindowEvent::PointerMoved {position});
++            window.dispatch_event(WindowEvent::PointerReleased {position,button:PointerEventButton::Left});
+@@ -353,0 +370,5 @@
++        swipe(20.);
++        assert!(app.ui.get_locked(), "short upward swipe must not unlock");
++        swipe(-30.);
++        assert!(app.ui.get_locked(), "downward swipe must not unlock");
++        let hold=||swipe(86.);
+@@ -379 +400 @@
+-            ("tailscale-network", "节点小宝状态"),
++            ("tailscale-network", "三地互联"),
+diff --git a/u60-screen/ui/main.slint b/u60-screen/ui/main.slint
+--- a/u60-screen/ui/main.slint
++++ b/u60-screen/ui/main.slint
+@@ -39 +39 @@
+-    // 0 overview, 1 menu, 2 detail, 3 appearance, 4 节点小宝 network.
++    // 0 overview, 1 menu, 2 detail, 3 appearance, 4 三地互联 network.
+@@ -147,0 +148,3 @@
++    in-out property <bool> m5-active: false;
++    in-out property <string> m5-stamp;
++    in-out property <string> m5-summary;
+@@ -298,0 +302,37 @@
++                // Leave a 4px gap between hit areas, independent of the mode label's width.
++                if root.view == 0: Rectangle {
++                    width: 62px; height: 40px;
++                    Rectangle {
++                        x: 0px; y: 6px; width: 62px; height: 28px; border-radius: 14px;
++                        background: theme-touch.pressed
++                            ? Palette.accent.with-alpha(Palette.dark ? 0.28 : 0.18)
++                            : Palette.accent.with-alpha(Palette.dark ? 0.14 : 0.09);
++                        border-width: 1px;
++                        border-color: theme-touch.pressed ? Palette.accent-ink
++                            : Palette.accent.with-alpha(Palette.dark ? 0.32 : 0.20);
++                        Rectangle {
++                            x: Palette.dark ? 36px : 2px; y: 2px; width: 24px; height: 24px;
++                            border-radius: 12px; background: Palette.accent;
++                        }
++                        Path {
++                            x: 5px; y: 5px; width: 18px; height: 18px;
++                            viewbox-width: 24; viewbox-height: 24;
++                            commands: "M 17 12 A 5 5 0 1 1 7 12 A 5 5 0 1 1 17 12 Z M 12 1 V 3.5 M 12 20.5 V 23 M 1 12 H 3.5 M 20.5 12 H 23 M 4.2 4.2 L 6 6 M 18 18 L 19.8 19.8 M 4.2 19.8 L 6 18 M 18 6 L 19.8 4.2";
++                            stroke: Palette.dark ? Palette.muted : Palette.accent-on;
++                            stroke-width: 1.55px; stroke-line-cap: round; stroke-line-join: round;
++                        }
++                        Path {
++                            x: 39px; y: 5px; width: 18px; height: 18px;
++                            viewbox-width: 24; viewbox-height: 24;
++                            commands: "M 20.9 14 A 9.1 9.1 0 1 1 10 3.1 A 7.4 7.4 0 0 0 20.9 14 Z";
++                            stroke: Palette.dark ? Palette.accent-on : Palette.muted;
++                            stroke-width: 1.65px; stroke-line-cap: round; stroke-line-join: round;
++                        }
++                    }
++                    theme-touch := TouchArea {
++                        x: -3px; y: 0px; width: parent.width + 6px; height: 40px;
++                        enabled: !root.locked && !root.asleep && !root.pin-visible;
++                        accessible-role: checkbox; accessible-label: @tr("深色"); accessible-checked: Palette.dark;
++                        clicked => { root.theme(!Palette.dark); }
++                    }
++                }
+@@ -308,10 +348,8 @@
+-                }
+-            }
+-        }
+-        // Oversized top-right quick-controls hit zone on the home screen (x=200..320,
+-        // y=18..68): keeps the visual pill sleek while giving a generous thumb target.
+-        quick-mode-touch := TouchArea {
+-            x: 200px; y: 18px; width: root.view == 0 ? 120px : 0px; height: root.view == 0 ? 50px : 0px;
+-            enabled: root.view == 0 && !root.locked && !root.asleep;
+-            accessible-role: button; accessible-label: @tr("快捷控制");
+-            clicked => { root.open("quick-controls"); }
++                    quick-mode-touch := TouchArea {
++                        x: -3px; y: 0px; width: parent.width + 15px; height: 40px;
++                        enabled: !root.locked && !root.asleep && !root.pin-visible;
++                        accessible-role: button; accessible-label: @tr("快捷控制");
++                        clicked => { root.open("quick-controls"); }
++                    }
++                }
++            }
+@@ -468 +506 @@
+-                        {key: "tailscale", title: "Tailscale", enabled: root.home-show-tailscale},
++                        {key: "tailscale", title: root.demo ? "Tailscale" : "Tailscale · 三地互联", enabled: root.home-show-tailscale},
+@@ -481 +519 @@
+-                    spacing: 10px;
++                    spacing: root.m5-active ? 7px : 10px;
+@@ -483 +521 @@
+-                        height: 108px; background: Palette.surface; border-radius: 12px;
++                        height: root.m5-active ? 81px : 108px; background: Palette.surface; border-radius: 12px;
+@@ -485,2 +523,2 @@
+-                            padding: 16px; spacing: 8px;
+-                            Label { text: @tr("U60   →   节点小宝   →   目标"); font-size: 13px; color: Palette.accent-ink; }
++                            padding: root.m5-active ? 7px : 16px; spacing: root.m5-active ? 3px : 8px;
++                            Label { text: root.m5-active ? root.m5-stamp : @tr("WireGuard  /  Tailscale"); font-size: 13px; color: Palette.accent-ink; }
+@@ -488 +526 @@
+-                            Label { text: @tr("本机服务与隧道状态"); font-size: 12px; color: Palette.muted; }
++                            Label { text: root.m5-active ? root.m5-summary : @tr("网关连通性与当前路径"); font-size: 12px; color: Palette.muted; }
+@@ -493,2 +531,7 @@
+-                    if !root.demo: TapButton { text: @tr("刷新连接状态"); clicked => { root.refresh(); } }
+-                    Paragraph { text: root.demo ? @tr("当前读数为演示数据。") : root.probe-note; color: Palette.muted; font-size: 13px; }
++                    if root.m5-active && !root.demo: Rectangle {
++                        height: 55px; background: Palette.surface; border-radius: 12px;
++                        Text { x: 11px; width: parent.width - 22px; height: parent.height; text: root.probe-note;
++                            font-size: 14px; color: Palette.text; vertical-alignment: center; }
++                    }
++                    if !root.demo: TapButton { text: root.m5-active ? "刷新本机读数" : @tr("刷新连接状态"); clicked => { root.refresh(); } }
++                    if !root.m5-active || root.demo: Paragraph { text: root.demo ? @tr("当前读数为演示数据。") : root.probe-note; color: Palette.muted; font-size: 13px; }

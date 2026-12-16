@@ -1,0 +1,5 @@
+# The SSH frame filter is hashed byte-for-byte before it can be used.
+*.lua text eol=lf
+*.patch text eol=lf
+*.sh text eol=lf
+*.cmd text eol=crlf
