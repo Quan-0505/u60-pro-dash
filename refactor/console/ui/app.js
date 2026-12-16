@@ -127,8 +127,9 @@
   }
   function lockUI(){
     if(sessionClosed)return;
-    sessionClosed=true;suspend();diagnosis.clear();role='';log.clear();review.clear();
+    sessionClosed=true;suspend();diagnosis.clear();tcp.clear();role='';log.clear();review.clear();
     peerData=peerLinks=previous=journal=stats=null;latest=hist=usageData=auditData=newBusiness=model=null;
+    T.forget($('chart'));miniSource=shown=null;
     $('confirm')?.remove();$('desk')?.remove();
     $('locked').hidden=false;document.title='已锁定 · OpenU60';
   }
@@ -269,6 +270,7 @@
     jumpToMinute(Number(btn.dataset.time));
   };
   const review=window.U60ReviewPanel.mount({$,openMinute:t=>jumpToMinute(t,true),onWindow:()=>renderDiagnosis()});
+  const tcp=window.U60QualityPanel.mount({box:$('tcp'),openMinute:t=>jumpToMinute(t,'tcp')});
   let origin='review6';
   const diagnosis=window.U60Diagnosis.mount({box:$('diagnosis'),stamp,go:v=>{
     if(sessionClosed||!latest||!lastGood)return;
@@ -290,6 +292,11 @@
     diagnosis.draw(window.U60Diagnosis.analyze(state||projection(),review.model(),log.episodes(),latest.issues));
   }
   $('back6').onclick=()=>{
+    if(origin==='tcp'){
+      change('tcp');
+      const to=$('q9-ready').hidden?$('q9-missing'):$('q9-heading');
+      to.focus({preventScroll:true});to.scrollIntoView({block:'center'});$('back6').hidden=true;return;
+    }
     change('live');$(origin).focus({preventScroll:true});
     $(origin).scrollIntoView({block:'start'});$('back6').hidden=true;
   };
@@ -298,8 +305,8 @@
     const h=['1','6','24','48'].find(k=>T.pick(hist,k).list.some(m=>T.minute(m.t)===T.minute(at)));
     if(!h){setNotice('该分钟的原始记录暂不可用，请刷新后重试。');return;}
     span=h;wantLatest=false;$('back6').hidden=!fromReview;
-    origin=fromReview==='diagnosis'?'diagnosis':'review6';
-    $('back6').textContent=origin==='diagnosis'?'← 返回故障分析':'← 返回线路回顾';
+    origin=fromReview==='tcp'?'tcp':fromReview==='diagnosis'?'diagnosis':'review6';
+    $('back6').textContent=origin==='tcp'?'← 返回重传对照':origin==='diagnosis'?'← 返回故障分析':'← 返回线路回顾';
     for(const b of all('[data-span]'))b.setAttribute('aria-pressed',String(b.dataset.span===h));
     change('replay');
     const idx=model.list.findIndex(m=>T.minute(m.t)===T.minute(at));
@@ -341,7 +348,7 @@
     const stale=!lastGood||Date.now()-lastGood>26000;
     const owner=ownerOk(o);
     const prox=health.capture.complete&&health.listener==='ok';
-    sameText('title',view==='live'?(stale?'当前状态待核实':attention?'网络观测有待核实项':wg===3?'三地主链路正常':online===3?'三地可达，备用链路承载中':'三地路径待核实'):view==='peers'?'对端与保活':view==='timeline'?'网络事件时间线':view==='replay'?'故障回放':'管理与保护');
+    sameText('title',view==='live'?(stale?'当前状态待核实':attention?'网络观测有待核实项':wg===3?'三地主链路正常':online===3?'三地可达，备用链路承载中':'三地路径待核实'):view==='peers'?'对端与保活':view==='timeline'?'网络事件时间线':view==='tcp'?'重传对照':view==='replay'?'故障回放':'管理与保护');
     sameClass('stateDot','dot'+(stale?' neutral':attention?' alert':''));
     sameText('sampleAt',(stale?'上次读数 ':'采样于 ')+stamp(s.at,true));
     sameClass('fresh','badge '+(stale||attention?'warn':'good'));
@@ -377,7 +384,12 @@
     ].join(''));
     if(!light){renderMini();renderManage();}
   }
+  let miniSource=null,miniWidth=0,shown=null;
   function renderMini(){
+    if(view!=='live')return;
+    const width=$('miniChart').clientWidth;
+    if(hist&&miniSource===hist&&miniWidth===width&&$('miniChart').firstChild)return;
+    miniSource=hist;miniWidth=width;
     if(!hist?.minutes.length){
       $('miniChart').innerHTML='<p class="empty">等待历史记录</p>';
       $('rateWindow').textContent='暂无可用时段';$('trendTip').textContent='';return;
@@ -391,7 +403,7 @@
       $('rateWindow').textContent='最近一小时';$('trendTip').textContent='';return;
     }
     $('rateWindow').textContent='Mbps · 最近 '+fmt(Math.max(1,(T.minute(end)-from)/60+1))+' 分钟';
-    $('miniChart').innerHTML=T.plot({list,from,to:end,width:$('miniChart').clientWidth,small:true});
+    $('miniChart').innerHTML=T.plot({list,from,to:end,width,small:true});
     $('trendTip').textContent='下行峰值 '+rate(Math.max(...list.map(m=>m.down??0)))+' Mbps · 每分钟取样本峰值';
   }
   function renderManage(){
@@ -433,8 +445,12 @@
   }
   function renderReplay(){
     if(!hist)return;
+    if(model?.source===hist&&model.span===span){
+      if(wantLatest)chosen=model.list.length-1;
+      renderMoment();return;
+    }
     const before=model?.list[chosen]?.t;
-    model=T.pick(hist,span);
+    model={...T.pick(hist,span),source:hist,span};
     const a=model.list;
     const prevIndex=before==null?-1:a.findIndex(m=>m.t===before);
     chosen=wantLatest||prevIndex<0?a.length-1:prevIndex;
@@ -442,7 +458,7 @@
     const events=T.changes(a,hist.minutes[hist.minutes.indexOf(a[0])-1]);
     const start=hist.minutes[0]?.t;
     const suffix=hist.invalid?'　'+hist.invalid+' 个归档未通过校验。':'';
-    $('rangeText').textContent='已有 '+a.length+' 个分钟记录 · '+a.reduce((n,m)=>n+m.n,0)+' 个样本　最早可读 '+(start?stamp(start,true):'尚未采集')+suffix;
+    $('rangeText').textContent='归档读至 '+stamp(hist.at,true)+' · 已有 '+a.length+' 个分钟记录 · '+a.reduce((n,m)=>n+m.n,0)+' 个样本　最早可读 '+(start?stamp(start,true):'尚未采集')+suffix;
     $('eventCount').textContent=events.length+' 条';
     $('events').innerHTML=events.length?events.slice(0,300).map(eventRow).join('')+(events.length>300?'<div class="foot">仅列出最近 300 条，缩小时间范围可查看更早记录。</div>':''):
       '<div class="empty"><b>'+(a.length?'已采样时段内未记录异常或切换':'这个时段没有可用记录')+'</b>'+(a.length?'灰色时段没有有效速率样本，无法确认网络状态。':'切换时间范围后再看，历史不会向前补造。')+'</div>';
@@ -453,12 +469,18 @@
     const m=model?.list[chosen];
     minuteLink();
     $("minute41").textContent=P.minute(peerData,m,peerLinks);
-    $('chart').innerHTML=m?T.plot({...model,chosen,width:$('chart').clientWidth}):'<div class="empty"><b>当前时段未采集</b>历史会随设备运行逐步积累，最多保留最近 48 小时。</div>';
+    if(m)T.track($('chart'),model,chosen);
+    else{
+      T.forget($('chart'));
+      $('chart').innerHTML='<div class="empty"><b>当前时段未采集</b>历史会随设备运行逐步积累，最多保留最近 48 小时。</div>';
+    }
     $('cursor').disabled=!m;
     $('cursor').value=Math.max(0,chosen);
     $('prev').disabled=chosen<=0;
     $('next').disabled=chosen<0||chosen>=model.list.length-1;
-    $('latest').disabled=!m;
+    $('latest').disabled=$('tcpFrom').disabled=!m;
+    if(shown===m&&m)return;
+    shown=m;
     $('moment').textContent=m?stamp(m.t,true,false)+' · '+m.n+' 个样本':'分钟详情';
     $('record').innerHTML=m?'<div class="metrics">'+[
       metric('下行 / 上行峰值',rate(m.down)+' / '+rate(m.up),'Mbps'),
@@ -473,7 +495,7 @@
     }).join(''):'<div class="empty">无可回放的分钟</div>';
   }
   function clearHistory(){
-    review.clear();
+    review.clear();tcp.clear();T.forget($('chart'));miniSource=shown=null;
     hist=stats=peerLinks=model=returnTo=null;lastHist=0;chosen=-1;wantLatest=true;
     $('replayData').hidden=true;$('replayMissing').hidden=false;
     for(const id of ['chart','record','events','minute41','miniChart'])$(id).textContent='';
@@ -534,9 +556,13 @@
       }else missingPeers();
       journal=batch.journal;
       if(journal)log.update(journal);else log.clear();
+      // Resume with a measurable layout. Data was validated above; all draws
+      // finish synchronously before the next paint, including error clearing.
+      $('busy').hidden=true;$('content').hidden=false;
+      if(view==='tcp')tcp.update(hist,latest.archive_ok);
+      else if(!latest.archive_ok)tcp.clear();
       if(view==='replay'&&hist)renderReplay();
       minuteLink();transfer(response.meter);
-      $('busy').hidden=true;$('content').hidden=false;
       renderLive();
     }catch(e){if(!sessionClosed&&turn===generation&&!document.hidden){warn(e);staleUI();}}
     finally{polling=false;if(!sessionClosed)$('refresh').disabled=actionBusy;drain();}
@@ -586,8 +612,10 @@
     if(latest&&lastGood)renderLive();
     if(page==='peers'&&peerData)renderPeers();
     if(page==='timeline')log.draw();
+    if(page==='tcp')tcp.update(hist,latest?.archive_ok);
     if(page==='replay'&&hist)renderReplay();
-    if(page==='replay'&&Date.now()-lastHist>12000&&!polling&&!actionBusy)refresh(true);
+    // Navigating between archived views is local. Periodic reads, resume and
+    // the Refresh button are the only triggers for a fresh archive here.
   }
   function choose(index){
     if(model?.list[index]){chosen=index;wantLatest=false;renderMoment();}
@@ -605,6 +633,13 @@
   };
   for(const b of all('[data-op]'))b.onclick=()=>run(b.id);
   $('refresh').onclick=()=>refresh(true);
+  $('tcpLink').onclick=()=>{change('tcp');$('tcp').scrollIntoView({block:'start'});};
+  $('tcpFrom').onclick=()=>{
+    const m=model?.list[chosen];
+    if(!m||!hist||sessionClosed)return;
+    change('tcp');tcp.focus(T.minute(m.t),true);
+    $('tcp').scrollIntoView({block:'start'});
+  };
   $('historyLink').onclick=()=>change('replay');
   $('lock').onclick=()=>{call('lock').catch(()=>{});lockUI();};
   $('cursor').oninput=e=>choose(Number(e.target.value));
@@ -621,7 +656,7 @@
   window.addEventListener('resize',()=>{
     clearTimeout(redraw);redraw=setTimeout(()=>{
       if(sessionClosed||!hist||!armed||document.hidden)return;
-      if(view==='replay'&&model)renderMoment();else if(view==='live')renderMini();
+      if(view==='tcp')tcp.resize();else if(view==='replay'&&model)renderMoment();else if(view==='live')renderMini();
     },90);
   });
   for(const evt of ['pointerdown','keydown','wheel']){

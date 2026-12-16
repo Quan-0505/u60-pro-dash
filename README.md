@@ -16,9 +16,9 @@
 
 </div>
 
-> **M8 分进程版**　[源码、离线测试与构建](refactor/README.md) · [桌面故障分析](refactor/console/ui/diagnosis.js) · [6060 线路回顾](refactor/portal/)
+> **M9 分进程版**　[源码、离线测试与构建](refactor/README.md) · [桌面重传对照](refactor/console/ui/quality.js) · [离线示例](refactor/console/demo.cjs) · [6060 线路回顾](refactor/portal/)
 >
-> 桌面和 6060 现可对照前后时段。下文安装命令仍适用于默认版本。分进程版需要单独配置设备启动与身份校验，请勿用单个产物覆盖现有程序。
+> 桌面新增按分钟对照 TCP 重传、定位重传较多的时段和复用回放底图。下文安装命令仍适用于默认版本。分进程版需要单独配置设备启动与身份校验，请勿用单个产物覆盖现有程序。
 
 ---
 

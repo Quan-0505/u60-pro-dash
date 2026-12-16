@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OpenU60 · M8 网络中心</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css">
+<title>OpenU60 · M9 网络中心</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/review.css">
 <link rel="stylesheet" href="/compare.css"><link rel="stylesheet" href="/diagnosis.css">
 <script src="/compare.js" defer></script><script src="/diagnosis.js" defer></script>
@@ -11,16 +11,19 @@
 <script src="/health.js" defer></script><script src="/paths.js" defer></script>
 <script src="/rounds.js" defer></script><script src="/state.js" defer></script>
 <script src="/attribution.js" defer></script><script src="/review.js" defer></script><script src="/reviewPanel.js" defer></script>
+<link rel="stylesheet" href="/quality.css">
+<script src="/quality.js" defer></script><script src="/qualityPanel.js" defer></script>
 <script src="/panels.js" defer></script><script src="/app.js" defer></script>
 </head>
 <body>
 <div id="desk">
 <header><div class="wrap top">
-  <div class="brand"><img src="/icon.svg" width="37" height="37" alt=""><b>OpenU60</b><span>网络中心 · M8</span></div>
+  <div class="brand"><img src="/icon.svg" width="37" height="37" alt=""><b>OpenU60</b><span>网络中心 · M9</span></div>
   <nav aria-label="切换视图">
     <button data-page="live" aria-current="page">实时概览</button>
     <button data-page="peers">对端与保活</button>
     <button data-page="timeline">事件时间线</button>
+    <button data-page="tcp">重传对照</button>
     <button data-page="replay">故障回放</button>
     <button data-page="manage">管理与保护</button>
   </nav>
@@ -58,7 +61,7 @@
       <p class="foot">显示设备探测的样本年龄。握手时间只作参考。<button class="text" data-section="quality">查看分站实收与切换 ↗</button></p>
     </article>
     <article class="card trend">
-      <div class="cap"><h2>蜂窝流量</h2><button class="text" id="historyLink">查看回放 ↗</button></div>
+      <div class="cap"><h2>蜂窝流量</h2><div class="q9-links"><button class="text" id="tcpLink">重传对照 ↗</button><button class="text" id="historyLink">查看回放 ↗</button></div></div>
       <div class="legend"><span class="down">下行</span><span class="up">上行</span><span id="rateWindow">最近 1 小时</span></div>
       <div id="miniChart"></div>
       <p class="foot" id="trendTip"></p>
@@ -175,6 +178,71 @@
     </article>
   </div>
 </section>
+<section id="tcp" hidden aria-labelledby="q9-heading">
+  <div id="q9-missing" class="card empty" role="status" tabindex="-1">等待可核验的分钟归档。</div>
+  <div id="q9-ready" hidden>
+    <article class="card q9-nav">
+      <div class="q9-planner">
+        <label for="q9-date" id="q9-position">中心分钟</label>
+        <div class="q9-when">
+          <button id="q9-prev" class="button" type="button" aria-label="往前一分钟">‹</button>
+          <input id="q9-date" type="datetime-local" step="60" required aria-label="定位北京时间的中心分钟">
+          <button id="q9-next" class="button" type="button" aria-label="往后一分钟">›</button>
+          <button class="text" id="q9-jump" type="button">定位</button>
+        </div>
+        <button class="text" id="q9-auto" type="button">跟随最新</button>
+      </div>
+      <div class="q9-n">
+        <span>前后各</span>
+        <div id="q9-sizes" class="segments" role="group" aria-label="前后各取几分钟"></div>
+        <span>分钟</span>
+      </div>
+      <p class="q9-msg" id="q9-msg" role="status" hidden></p>
+    </article>
+    <div class="q9-layout">
+      <article class="card q9-focus">
+        <div class="cap">
+          <h2 tabindex="-1" id="q9-heading">设备 TCP 重传占比</h2>
+          <div class="q9-legend"><span>前段</span><span>中心</span><span>后段</span><span>缺少有效读数</span></div>
+        </div>
+        <div id="q9-tip" class="q9-tip"></div>
+        <svg id="q9-plot" role="slider" tabindex="0" aria-label="选择中心分钟" aria-describedby="q9-how"></svg>
+        <div class="q9-under">
+          <p id="q9-how">点按柱形或用左右键移动中心。浅色柱未配对。</p>
+          <button id="q9-replay" type="button" class="text">回放中心分钟 ↗</button>
+        </div>
+        <div id="q9-results" class="q9-results" aria-live="polite" aria-atomic="true"></div>
+        <table class="q9-metrics" aria-label="配对成功的分钟汇总">
+          <thead><tr><th scope="col" id="q9-used">可比分钟</th><th scope="col" id="q9-before">前段</th><th scope="col" id="q9-after">后段</th></tr></thead>
+          <tbody id="q9-measures"></tbody>
+        </table>
+        <details class="q9-pairs" id="q9-pairs">
+          <summary id="q9-count">逐对核查</summary>
+          <div class="q9-detail" id="q9-detail"></div>
+        </details>
+      </article>
+      <aside class="q9-side">
+        <article class="card">
+          <div class="cap"><h2>重传较多的 5 分钟</h2></div>
+          <div class="segments" id="q9-hours" role="group" aria-label="选取重传较多的时段"></div>
+          <div id="q9-rank"></div>
+          <p class="q9-note">按重传总段数选取互不重叠的时段。点按可定位到中间一分钟。</p>
+        </article>
+        <article class="card q9-method">
+          <div class="cap"><h2>读数范围</h2></div>
+          <p id="q9-asof"></p>
+          <p>整机重传段数除以发送段数。无法据此推算丢包率、代理速度，或定位到某条连接。</p>
+          <details>
+            <summary>哪些分钟参与对照</summary>
+            <p>以北京时间为准，前后按相同距离配对。中心分钟不计入，进行中的分钟也不计入。回放的 48 小时范围包含当前分钟，排行最多核对 2,879 个已结束的分钟。两侧均有 6 次采样，首尾覆盖第 0 至 9 秒和第 50 至 59 秒，跨度在 48 到 52 秒之间，且没有已知采样或计数中断，才检查 TCP 计数。</p>
+            <p>无发送段、计数缺失或重传多于发送时跳过整对。其余按两侧各自的总段数计算。样本数有限时，窗口长短可能影响方向。</p>
+            <p>信号取观测最低值，速率取采样峰值。WG 丢弃与移动接口错误为各自增量。备用分钟仅表示曾观测到备用路径。某项缺读数时该项显示横线。分钟汇总无法还原每个采样点。</p>
+          </details>
+        </article>
+      </aside>
+    </div>
+  </div>
+</section>
 <section id="replay" hidden>
   <div class="card empty" id="replayMissing" role="status">暂时没有可核实的分钟记录，已隐藏上次回放。</div>
   <div id="replayData" hidden>
@@ -199,7 +267,7 @@
       <div id="events"></div>
     </article>
     <article class="card">
-      <div class="cap"><h2 id="moment">分钟详情</h2><button class="text" id="latest">最近一条</button></div>
+      <div class="cap"><h2 id="moment">分钟详情</h2><div class="q9-links"><button class="text" id="tcpFrom">以此分钟对照 ↗</button><button class="text" id="latest">最近一条</button></div></div>
       <div id="record"></div><p class="foot" id="minute41"></p>
       <div class="r6-return"><button id="back6" class="text" hidden>← 返回线路回顾</button><button id="journalMinute" class="text" hidden>查看该分钟事件 ↗</button></div>
     </article>
@@ -247,7 +315,7 @@
 </section>
 </div>
 </main>
-<footer class="wrap"><span>OpenU60　M8 · 故障分析与时段对照</span><span>设备数据经 SSH 加密传输　·　北京时间</span></footer>
+<footer class="wrap"><span>OpenU60　M9 · 重传对照与故障回放</span><span>设备数据经 SSH 加密传输　·　北京时间</span></footer>
 </div>
 <dialog id="confirm"><h2 id="askTitle"></h2><p id="askText"></p><form method="dialog"><button class="button" value="no">取消</button><button id="yes" class="primary" value="yes">确认</button></form></dialog>
 <div class="locked" id="locked" hidden><img src="/icon.svg" width="50" height="50" alt=""><h1>网络中心已锁定</h1><p>此窗口已停止读取数据。请关闭窗口，重新打开管理或只读入口。</p></div>

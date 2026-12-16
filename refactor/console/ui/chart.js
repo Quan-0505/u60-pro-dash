@@ -94,7 +94,7 @@
     return out.reverse();
   }
   const speed=n=>n==null?'—':n===0?'0':n<.01?'< 0.01':n.toFixed(n>=100?0:n>=10?1:2);
-  function plot({list,from,to,width=700,small=false,chosen=-1}){
+  function geometry({list,from,to,width=700,small=false}){
     const W=Math.max(250,Math.floor(width)), H=small?180:226;
     const x0=39,x1=W-12,y0=13,y1=H-33;
     const total=Math.max(1,Math.round((minute(to)-minute(from))/60)+1);
@@ -105,6 +105,10 @@
     const max=[1,2,2.5,4,5,8,10].map(v=>v*unit).find(v=>v>=high)||high;
     const y=v=>y1-8e-6*v/max*(y1-y0);
     const xy=n=>Number(n.toFixed(2));
+    return {W,H,x0,x1,y0,y1,total,dx,x,max,y,xy};
+  }
+  function plot({list,from,to,width=700,small=false,chosen=-1},layout){
+    const {W,H,x0,x1,y0,y1,total,dx,x,max,y,xy}=layout||geometry({list,from,to,width,small});
     let body='<svg viewBox="0 0 '+W+' '+H+'" class="plot" role="img" aria-label="蜂窝接口每分钟下行及上行峰值，单位 Mbps">'+
       '<defs><linearGradient id="'+(small?'s':'l')+'fade" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#3eb59e" stop-opacity=".23"/><stop offset="100%" stop-color="#3eb59e" stop-opacity=".02"/></linearGradient></defs>';
     const fill=(a,b)=>b-a>=.1?'<rect x="'+xy(a)+'" y="'+y0+'" width="'+xy(b-a)+'" height="'+(y1-y0)+'" fill="#ecf2f3"/>':'';
@@ -151,6 +155,36 @@
     }
     return body+'</svg>';
   }
+  // The minute series is immutable for a given history response and span.
+  // Only move the cursor when scrubbing. Drop this reference on history loss.
+  const layers=new WeakMap();
+  function forget(box){layers.delete(box);box.replaceChildren();}
+  function track(box,model,chosen){
+    const width=box.clientWidth;
+    let v=layers.get(box);
+    if(!v||v.model!==model||v.width!==width||v.svg!==box.firstElementChild){
+      const input={...model,width},g=geometry(input);
+      box.innerHTML=plot(input,g);
+      const svg=box.firstElementChild;
+      const shape=(tag,attrs)=>{
+        const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
+        for(const [k,val] of Object.entries(attrs))node.setAttribute(k,val);
+        svg.append(node);return node;
+      };
+      const line=shape('path',{stroke:'#415a61','stroke-dasharray':'4 3'});
+      const dot=shape('circle',{r:4.3,stroke:'white','stroke-width':1.5,fill:'#158a77'});
+      v={model,width,g,svg,line,dot,chosen:-1};layers.set(box,v);
+    }
+    if(v.chosen===chosen)return;
+    const {g,line,dot}=v,m=model.list[chosen];
+    v.chosen=chosen;
+    line.setAttribute('visibility',m?'visible':'hidden');
+    dot.setAttribute('visibility',m?.down!=null?'visible':'hidden');
+    if(!m)return;
+    const x=g.xy(g.x(m.t));
+    line.setAttribute('d','M'+x+' '+g.y0+'V'+g.y1);
+    if(m.down!=null){dot.setAttribute('cx',x);dot.setAttribute('cy',g.xy(g.y(m.down)));}
+  }
   function nearest(model,ratio,width){
     if(!model.list.length)return -1;
     const p=Math.max(0,Math.min(1,(ratio*width-39)/Math.max(1,width-51)));
@@ -161,6 +195,6 @@
     }
     return best;
   }
-  const api={stamp,minute,range,pick,changes,speed,plot,nearest};
+  const api={stamp,minute,range,pick,changes,speed,plot,nearest,track,forget};
   if(typeof module==='object'&&module.exports)module.exports=api;else global.U60Time=api;
 })(globalThis);

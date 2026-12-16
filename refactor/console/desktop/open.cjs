@@ -10,6 +10,9 @@ const chromiumFile=[
 ].find(p=>fs.existsSync(p));
 const base='https://u60.invalid';
 const mime={
+    '/quality.css':['quality.css','text/css; charset=utf-8'],
+    '/quality.js':['quality.js','application/javascript; charset=utf-8'],
+    '/qualityPanel.js':['qualityPanel.js','application/javascript; charset=utf-8'],
     '/diagnosis.css':['diagnosis.css','text/css; charset=utf-8'],
     '/diagnosis.js':['diagnosis.js','application/javascript; charset=utf-8'],
     '/compare.css':['compare.css','text/css; charset=utf-8'],
@@ -114,7 +117,10 @@ async function check(role){
            await runner.page.locator('#healthLayers .layer').count()!==4||
            await runner.page.locator('#clocks5 .layer').count()!==4||
            await runner.page.locator('#biz .bcard').count()!==3)throw new Error('dashboard');
-        console.log('PASS M8 diagnosis, three period comparisons and M7 grouped reads, M4.3 timeline, M1.2 health, M3.1 paths and M5 timestamps');
+        await runner.page.locator('[data-page="tcp"]').click({timeout:3000});
+        await runner.page.locator('#q9-plot[aria-valuenow]').waitFor({state:'visible',timeout:3500});
+        if(await runner.page.locator('#q9-measures tr').count()!==5)throw new Error('TCP metrics');
+        console.log('PASS M9 passive TCP review, M8 diagnosis, three period comparisons and M7 grouped reads, M4.3 timeline, M1.2 health, M3.1 paths and M5 timestamps');
         console.log('PASS desktop '+role+' via trusted SSH, live status, history and five WireGuard peers');
     }finally{await runner.close();}
 }
