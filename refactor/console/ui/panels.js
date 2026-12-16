@@ -8,6 +8,7 @@
     const layer=(name,reading,detail,tone='')=>'<div class="layer '+tone+'"><span>'+esc(name)+'</span><b>'+esc(reading)+'</b><small>'+esc(detail)+'</small></div>';
     const indicator=(name,state,ok,tip)=>layer(name,state==='ok'?ok:state==='bad'?'未通过':'待核实',tip,state==='ok'?'good':'warn');
     const replace=(id,html)=>{if($(id).innerHTML!==html)$(id).innerHTML=html;};
+    const plain=(id,t)=>{if($(id).textContent!==t)$(id).textContent=t;};
     function render(state){
       const {health:h,mesh:m,sampled:t,permissions:p}=state,cap=h.capture;
       replace('healthLayers',[
@@ -16,8 +17,8 @@
         indicator('DNS 监听',h.dns,'已监听','未主动测试解析'),
         indicator('代理与控制端口',h.listener,'已监听','仅核对本机端口')
       ].join(''));
-      $('bizTip').textContent='代理采集 '+time(t.proxy)+'　·　接入 '+time(t.access)+'　·　'+
-        (p.probe==='confirm'?'点击检测并确认后才会外发请求。':'只读会话，不发起业务请求。');
+      plain('bizTip','代理采集 '+time(t.proxy)+'　·　接入 '+time(t.access)+'　·　'+
+        (p.probe==='confirm'?'点击检测并确认后才会外发请求。':'只读会话，不发起业务请求。'));
       replace('biz',h.services.map(({traffic:v,target:r,hint},i)=>{
         const tone=r.code==='auth_required'?'info':['web_response','expected'].includes(r.code)?'good':
           ['missing','unverified','expired'].includes(r.code)?'':'warn';
@@ -28,7 +29,7 @@
         return '<div class="bcard"><div class="item"><h3>'+esc(svc[i])+'</h3>'+label(r.label,tone)+'</div>'+
           '<p>'+esc(flowCount+context)+'</p><small>'+esc(observed)+'</small><div class="serviceNote">'+esc(hint)+'</div></div>';
       }).join(''));
-      $('guard').innerHTML=label('防泄漏规则 '+(m.guards??'—')+' / 9',m.protected?'good':'warn');
+      replace('guard',label('防泄漏规则 '+(m.guards??'—')+' / 9',m.protected?'good':'warn'));
       replace('sites','<div class="site"><span>站点</span><span>实际路径</span><span>WG 探测</span><span>TS 探测</span></div>'+
         m.sites.map((v,i)=>'<div class="site"><b>'+siteLabels[i]+'</b><div class="route '+(v.path==='ts'?'alt':'')+'">'+esc(route(v.path))+
           '<small>握手 '+esc(secs(v.handshake))+'</small></div><div>'+mark(v.wg,'通过')+'<small>'+esc(secs(v.wgAge))+'</small></div><div>'+
@@ -47,9 +48,9 @@
       }).join(''));
       const z=m.sites[0].changes;
       const shared=m.sites.every(v=>v.changes.from===z.from&&v.changes.to===z.to);
-      $('qualityTip').textContent='路径快照 '+time(t.routes)+' · 对端计数 '+time(t.peer)+'。'+
+      plain('qualityTip','路径快照 '+time(t.routes)+' · 对端计数 '+time(t.peer)+'。'+
         (!shared?'各站历史覆盖时段不同。':z.from?'切换统计 '+stamp(z.from,true)+' 至 '+stamp(z.to,true)+'。':'暂无可比切换记录。')+
-        '采样间隙不推断。';
+        '采样间隙不推断。');
       replace('clocks5',[
         layer('设备快照',time(t.core),'M4 · 核心与接入'),
         layer('三地路径',time(t.routes),'M3 · 选路结果'),

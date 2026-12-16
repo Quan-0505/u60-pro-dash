@@ -36,6 +36,31 @@ def sources(base):
             yield item
 
 
+def portal(out):
+    """Use the same period comparison implementation on desktop and web."""
+    def asset(name):
+        path = HERE / name
+        if path.resolve() != path or HERE not in path.parents:
+            raise ValueError(f"Unexpected UI source: {name}")
+        return read(path)
+
+    def insert(text, marker, value):
+        if text.count(marker) != 1:
+            raise ValueError(f"Expected exactly one {marker.decode()} placeholder")
+        return text.replace(marker, value)
+
+    js = insert(asset("portal/overview.js"), b"    /* @u60-compare */\n",
+                asset("console/ui/compare.js"))
+    css = asset("portal/overview.css") + b"\n" + asset("console/ui/compare.css")
+    for name, marker, content in (
+        ("dashboard.js", b"  /* @u60-overview */\n", js + b"\n\n"),
+        ("dashboard.css", b"/* @u60-overview */\n", b"\n\n" + css),
+        ("index.html", b"    <!-- @u60-overview -->\n", asset("portal/overview.html") + b"\n"),
+    ):
+        target = out / "zte-agent" / "ui" / name
+        target.write_bytes(insert(read(target), marker, content))
+
+
 def assemble(out, lab):
     # Only these tracked inputs are eligible. Ignore any cached Vite, npm,
     # Cargo or device files in the caller's working directory.
@@ -58,6 +83,7 @@ def assemble(out, lab):
         patch = read(HERE / "patches" / (part + ".patch"))
         subprocess.run(["git", "apply", "--no-index", "--unidiff-zero", "--whitespace=error", "-"],
                        input=patch, check=True, cwd=out, env=git_env)
+    portal(out)
     for path in sources(HERE / "overlay"):
         if path.suffix not in {".rs", ".js", ".html", ".css", ".txt"}:
             raise ValueError(f"Unexpected overlay input: {path}")

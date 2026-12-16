@@ -18,7 +18,7 @@ use hyper_util::rt::{TokioIo,TokioTimer};
 const WEB_UID:u32=61060;
 const SOCKET:&str="/tmp/u60-m2/web.sock";
 const STAGE_SOCKET:&str="/tmp/u60-m2/test-web.sock";
-const VERSION:&str="u60-web/7.1";
+const VERSION:&str="u60-web/8.2";
 #[path="../m3/access.rs"] mod access;
 #[path="../m3/pulse.rs"] mod pulse;
 #[path="../m5_view.rs"] mod view;

@@ -1,0 +1,18 @@
+    <section id="m2-panel" data-views="dashboard/overview" class="m2" aria-labelledby="m2-title" hidden>
+      <header><div class="m5-title">
+          <div><h2 id="m2-title">三地互联</h2><span id="m2-state" role="status">读取中</span></div>
+          <div class="m5-caption"><span class="m5-tag">M8 · 只读</span><span id="m5-focus"></span><span id="m5-clock"></span></div>
+        </div>
+        <button id="m2-refresh" type="button" aria-label="重新读取本地状态">刷新</button></header>
+      <div class="m2-sites" id="m2-sites"></div>
+      <div class="m2-line" id="m2-line"></div>
+      <div id="m5-services" class="m5-services" role="group" aria-label="代理下行与目标响应"></div>
+      <details><summary>查看线路、业务与流量</summary>
+        <div class="m2-info" id="m2-links"></div>
+        <h3>代理观测</h3><div class="m2-info" id="m2-proxy"></div>
+        <p id="m2-note"></p>
+        <h3>接口累计流量</h3><div class="m2-info" id="m2-flow"></div>
+        <p>按接口分别显示，单位按 1024 换算。隧道、热点与蜂窝可能记录同一份数据，请勿相加。</p>
+        <nav aria-label="管理入口"><a href="#network/vpn">WireGuard</a><a href="#network/tailscale">Tailscale</a><a href="#network/proxy">代理面板与业务检测</a><a href="#network/appdpi">应用流量</a><a href="http://192.0.2.1:2333/" target="_blank" rel="noopener noreferrer" id="m2-advanced" hidden>高级面板 ↗</a></nav>
+      </details>
+    </section>

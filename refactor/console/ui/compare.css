@@ -1,0 +1,23 @@
+/* Shared block under each dashboard's existing color tokens. */
+.u8-compare{min-width:0;container-type:inline-size;margin:12px 0 16px;font-variant-numeric:tabular-nums;line-height:1.55;color:var(--ink);--cmp-muted:var(--weak,var(--muted));--cmp-rule:var(--border,var(--line));--cmp-back:var(--bg,var(--surface-soft));--cmp-accent:var(--brand,var(--accent))}
+.u8-compare .u8-top,.u8-compare .u8-marks{display:flex;gap:3px 9px;align-items:baseline;flex-wrap:wrap;min-width:0}
+.u8-compare .u8-top{justify-content:space-between}
+.u8-compare .u8-top strong{font-size:14px;font-weight:650}
+.u8-compare span,.u8-compare .u8-muted{font-size:12px;color:var(--cmp-muted)}
+.u8-compare p.u8-muted{margin:6px 0 0;line-height:1.65;overflow-wrap:anywhere}
+.u8-compare .u8-columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:7px;background:var(--cmp-back);border:1px solid var(--cmp-rule);border-radius:10px}
+.u8-compare .u8-station{padding:10px 14px;min-width:0;overflow-wrap:anywhere}
+.u8-compare .u8-station+.u8-station{border-inline-start:1px solid var(--cmp-rule)}
+.u8-compare .u8-station b{font-size:14px;white-space:nowrap;font-weight:650;color:inherit}
+.u8-compare .u8-marks b{font-size:16px;letter-spacing:.01em}
+.u8-compare .u8-note{margin-inline-start:auto}
+.u8-compare .u8-note:only-child{margin:1px 0 0}
+@container(max-width:740px){
+  .u8-compare .u8-station{padding:8px 11px;display:grid;grid-template-columns:minmax(100px,.95fr) minmax(145px,1.2fr);align-items:center;gap:2px 16px}
+  .u8-compare .u8-columns{grid-template-columns:minmax(0,1fr)}
+  .u8-compare .u8-station+.u8-station{border-inline-start:0;border-top:1px solid var(--cmp-rule)}
+}
+@container(max-width:459px){
+  .u8-compare .u8-station{display:block}
+  .u8-compare .u8-marks{margin-top:1px}
+}

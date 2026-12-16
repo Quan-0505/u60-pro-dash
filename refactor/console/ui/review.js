@@ -48,7 +48,9 @@
   function compile(input,hour=24){
     const {history:h,peers:p,journal:j}=input||{};
     if(!hours.includes(hour)||!R.validHistory(h)||!h.minutes.length)return null;
-    const {list,from,to}=T.pick(h,String(hour));
+    const last=h.minutes.at(-1).end;
+    // Match the published core if the read spans a minute boundary.
+    const {list,from,to}=T.pick(h.at-last<=25?{...h,at:last}:h,String(hour));
     if(!list.length)return null;
     const peer=P.check(p)?p:null,log=J.check(j)?j:null;
     const usable=Boolean(log?.health.ok&&log.health.archive&&h.invalid===0&&input.archive!==false);

@@ -101,17 +101,23 @@
       (warnings.length?'<span class="r6-warm">'+warnings.join('。')+'。</span>':'')+'</div>'+
       '<div class="r6-pair">'+pathCard(m,plain)+counterCard(m,plain)+'</div>'+detail(m,plain);
   }
-  function mount({$,openMinute}){
-    let source=null,hour=24;
+  function mount({$,openMinute,onWindow}){
+    let source=null,hour=24,model=null;
     const area=$('reviewBody'),menu=Array.from($('review6').querySelectorAll('[data-r6-hour]'));
     function draw(){
       for(const b of menu)b.setAttribute('aria-pressed',String(Number(b.dataset.r6Hour)===hour));
-      const html=body(U.compile(source,hour));
+      model=U.compile(source,hour);
+      const html=body(model);
       if(area._rendered===html)return;
       const focused=area.contains(document.activeElement)?document.activeElement:null;
       const site=focused?.closest('[data-r6-site]')?.dataset.r6Site,at=focused?.dataset.r6At;
       const open=area.querySelector('.r65')?.open,wasSummary=focused?.tagName==='SUMMARY';
       area.innerHTML=html;area._rendered=html;
+      if(model){
+        const compare=document.createElement('section');
+        U60Compare.paint(compare,U60Compare.desktop(model));
+        area.querySelector('.r6-pair').before(compare);
+      }
       if(open&&area.querySelector('.r65'))area.querySelector('.r65').open=true;
       if(wasSummary&&area.querySelector('.r65 summary')){area.querySelector('.r65 summary').focus({preventScroll:true});return;}
       if(focused){
@@ -124,7 +130,7 @@
     function selectCell(b){
       for(const e of b.parentElement.querySelectorAll('button'))e.tabIndex=b===e?0:-1;
     }
-    for(const b of menu)b.onclick=()=>{hour=Number(b.dataset.r6Hour);draw();};
+    for(const b of menu)b.onclick=()=>{hour=Number(b.dataset.r6Hour);draw();onWindow?.();};
     area.onclick=e=>{
       const b=e.target.closest('button[data-r6-at]');
       if(b&&source)openMinute(Number(b.dataset.r6At));
@@ -142,7 +148,8 @@
         if(source&&Object.keys(next).every(k=>next[k]===source[k]))return;
         source=next;draw();
       },
-      clear(){source=null;area.textContent='';area._rendered=null;$('back6').hidden=true;}
+      model:()=>model,
+      clear(){source=model=null;area.textContent='';area._rendered=null;$('back6').hidden=true;}
     };
   }
   const api={mount,body};

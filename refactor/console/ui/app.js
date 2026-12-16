@@ -14,6 +14,33 @@
   let role='',view='live',latest=null,hist=null,span='1',model=null,chosen=-1,sessionClosed=false;
   let usageData=null,auditData=null,newBusiness=null,lastHist=0,notice='',polling=false,actionBusy=false;
   let wantLatest=true,connection=null;
+  let armed=false,generation=0,again=false,clockTimer=null,readTimer=null;
+  // Only browser work is suspended. The native session idle lock is independent.
+  function suspend(){
+    armed=again=false;generation++;
+    clearInterval(clockTimer);clearInterval(readTimer);clearTimeout(redraw);
+    if(sessionClosed)return;
+    $('content').hidden=true;$('busy').hidden=false;
+    $('busy').textContent='窗口已暂停，返回后将读取新状态。';
+    $('title').textContent='等待新读数';$('fresh').textContent='已暂停';
+    $('fresh').className='badge';$('stateDot').className='dot neutral';
+  }
+  function drain(){
+    if(again&&armed&&!sessionClosed&&!document.hidden&&!polling&&!actionBusy){
+      again=false;refresh(true);
+    }
+  }
+  function resume(){
+    if(document.hidden){suspend();return;}
+    if(armed||sessionClosed)return;
+    armed=true;
+    if(lastGood&&(Date.now()-lastGood>26000||lastGood>Date.now()))staleUI();
+    $('busy').textContent='正在读取设备，仅显示汇总数据。';
+    $('fresh').textContent='更新中';
+    readTimer=setInterval(()=>refresh(),12500);
+    clockTimer=setInterval(tick,2000);
+    again=true;drain();
+  }
   let accessed=0,lastGood=0;
   const messages={
     sensor_gap:['接口样本不完整','设备接口或监听表缺少当前读数。'],
@@ -100,19 +127,20 @@
   }
   function lockUI(){
     if(sessionClosed)return;
-    sessionClosed=true;role='';log.clear();review.clear();
+    sessionClosed=true;suspend();diagnosis.clear();role='';log.clear();review.clear();
     peerData=peerLinks=previous=journal=stats=null;latest=hist=usageData=auditData=newBusiness=model=null;
     $('confirm')?.remove();$('desk')?.remove();
     $('locked').hidden=false;document.title='已锁定 · OpenU60';
   }
   window.u60Locked=lockUI;
-  async function call(op){
+  async function call(op,turn){
     if(sessionClosed)throw new Error('locked');
     let r;
     try{
       r=await fetch('/rpc/'+op,{method:'POST',headers:{'X-U60-Console':'4'},cache:'no-store'}).then(x=>x.json());
     }catch{throw new Error('offline');}
     if(sessionClosed||r.error==='locked'||r.locked){lockUI();throw new Error('locked');}
+    if(turn!==undefined&&turn!==generation)return null;
     if(r.role){role=r.role==='operator'?'operator':'viewer';setRole();}
     if(r.error||r.data?.error)throw new Error(r.error||r.data.error);
     if(op==='frame'||op==='series')return r;
@@ -240,16 +268,38 @@
     if(!btn||!hist||sessionClosed)return;
     jumpToMinute(Number(btn.dataset.time));
   };
-  const review=window.U60ReviewPanel.mount({$,openMinute:t=>jumpToMinute(t,true)});
+  const review=window.U60ReviewPanel.mount({$,openMinute:t=>jumpToMinute(t,true),onWindow:()=>renderDiagnosis()});
+  let origin='review6';
+  const diagnosis=window.U60Diagnosis.mount({box:$('diagnosis'),stamp,go:v=>{
+    if(sessionClosed||!latest||!lastGood)return;
+    if(v.event){
+      if(!journal?.events.some(x=>window.U60Log.key(x)===window.U60Log.key(v.event)))return;
+      change('timeline');log.show(v.event);$('logInfo').scrollIntoView({block:'center'});return;
+    }
+    if(Number.isSafeInteger(v.minute)){jumpToMinute(v.minute,'diagnosis');return;}
+    const detail=v.section==='evidence'?$('reviewBody').querySelector('.r65'):null;
+    if(detail)detail.open=true;
+    if(v.section==='timeline'||v.section==='sources5')change(v.section==='timeline'?'timeline':'manage');
+    const dest=detail||$(v.section==='evidence'?'review6':v.section);
+    if(!dest)return;
+    if(!dest.hasAttribute('tabindex'))dest.tabIndex=-1;
+    dest.focus({preventScroll:true});dest.scrollIntoView({block:'center'});
+  }});
+  function renderDiagnosis(state){
+    if(!latest||!lastGood||sessionClosed)return;
+    diagnosis.draw(window.U60Diagnosis.analyze(state||projection(),review.model(),log.episodes(),latest.issues));
+  }
   $('back6').onclick=()=>{
-    change('live');$('review6').focus({preventScroll:true});
-    $('review6').scrollIntoView({block:'start'});$('back6').hidden=true;
+    change('live');$(origin).focus({preventScroll:true});
+    $(origin).scrollIntoView({block:'start'});$('back6').hidden=true;
   };
   function jumpToMinute(at,fromReview=false){
     if(!hist||sessionClosed)return;
     const h=['1','6','24','48'].find(k=>T.pick(hist,k).list.some(m=>T.minute(m.t)===T.minute(at)));
     if(!h){setNotice('该分钟的原始记录暂不可用，请刷新后重试。');return;}
     span=h;wantLatest=false;$('back6').hidden=!fromReview;
+    origin=fromReview==='diagnosis'?'diagnosis':'review6';
+    $('back6').textContent=origin==='diagnosis'?'← 返回故障分析':'← 返回线路回顾';
     for(const b of all('[data-span]'))b.setAttribute('aria-pressed',String(b.dataset.span===h));
     change('replay');
     const idx=model.list.findIndex(m=>T.minute(m.t)===T.minute(at));
@@ -268,6 +318,18 @@
     return window.U60State.build({now:latest,journal,peers:peerData,previous,history:hist,stats,
       manual:newBusiness,role,at:estimate()});
   }
+  function sameText(id,text){
+    const node=$(id);
+    if(node.textContent!==text)node.textContent=text;
+  }
+  function sameClass(id,value){
+    const node=$(id);
+    if(node.className!==value)node.className=value;
+  }
+  function sameHTML(id,html){
+    const node=$(id);
+    if(node._u8!==html){node.innerHTML=html;node._u8=html;}
+  }
   function renderLive(light=false){
     const s=latest.sample,f=s.flow,o=s.owner,r=s.radio;
     const state=projection(),{health,mesh}=state;
@@ -279,39 +341,40 @@
     const stale=!lastGood||Date.now()-lastGood>26000;
     const owner=ownerOk(o);
     const prox=health.capture.complete&&health.listener==='ok';
-    $('title').textContent=view==='live'?(stale?'当前状态待核实':attention?'网络观测有待核实项':wg===3?'三地主链路正常':online===3?'三地可达，备用链路承载中':'三地路径待核实'):view==='peers'?'对端与保活':view==='timeline'?'网络事件时间线':view==='replay'?'故障回放':'管理与保护';
-    $('stateDot').className='dot'+(stale?' neutral':attention?' alert':'');
-    $('sampleAt').textContent=(stale?'上次读数 ':'采样于 ')+stamp(s.at,true);
-    $('fresh').className='badge '+(stale||attention?'warn':'good');
-    $('fresh').textContent=stale?'读数已过期':attention?'需要关注':'已连接';
-    $('stats').innerHTML=[
+    sameText('title',view==='live'?(stale?'当前状态待核实':attention?'网络观测有待核实项':wg===3?'三地主链路正常':online===3?'三地可达，备用链路承载中':'三地路径待核实'):view==='peers'?'对端与保活':view==='timeline'?'网络事件时间线':view==='replay'?'故障回放':'管理与保护');
+    sameClass('stateDot','dot'+(stale?' neutral':attention?' alert':''));
+    sameText('sampleAt',(stale?'上次读数 ':'采样于 ')+stamp(s.at,true));
+    sameClass('fresh','badge '+(stale||attention?'warn':'good'));
+    sameText('fresh',stale?'读数已过期':attention?'需要关注':'已连接');
+    sameHTML('stats',[
       stat(0,'蜂窝网络',r?r.generation+'G':'—',r?fmt(r.dbm)+' dBm':'无信号读数',r?'SINR '+fmt(r.sinr,1)+' · RSRQ '+fmt(r.rsrq,1)+' dB':'等待有效测量'),
       stat(1,'站点探测',online+' / 3','通过','WG 通过 '+mesh.wg+' · TS 通过 '+ts),
       stat(2,'代理采集与监听',prox?'正常':'待核实','',health.capture.label+' · '+(health.listener==='ok'?'已监听':'监听待查')),
       stat(3,'文件归属',owner?'一致':'待核实','',o.checked+' 项配置 · '+(o.single==='ok'?'采样锁有效':'采样锁待确认'))
-    ].join('');
-    $('callouts').innerHTML=flags.map(i=>{
+    ].join(''));
+    sameHTML('callouts',flags.map(i=>{
       const [title,tip]=describe(i);
       return '<div class="hint '+(i.l===3?'high':'')+'"><strong>'+esc(title)+'</strong><span>'+esc(tip)+'</span></div>';
-    }).join('')+(!latest.archive_ok?'<div class="hint">持久归档待核实，可能缺少部分历史。</div>':'');
+    }).join('')+(!latest.archive_ok?'<div class="hint">持久归档待核实，可能缺少部分历史。</div>':''));
     panels.render(state);
     review.update({history:hist,peers:peerData,links:peerLinks,journal,archive:latest.archive_ok});
+    renderDiagnosis(state);
     if(peerData){
       const n=peerData.now;
-      $('fixed41').innerHTML=[3,4,2].map((i,j)=>{
+      sameHTML('fixed41',[3,4,2].map((i,j)=>{
         const x=mesh.sites[j],ok=x.current&&x.path==='wg';
         return '<div class="fixedRow"><strong>'+siteLabels[j]+'</strong>'+
           label(ok?'WG 通过':x.current&&x.path==='ts'?'TS 承载':'待核实',ok?'good':'warn')+
           '<span>保活 '+ki(n.s.peers[i].ka)+'</span><span>握手 '+esc(secs(x.handshake))+'</span></div>';
-      }).join('');
+      }).join(''));
     }
     const drops=f.wg3_4&&f.wg5?f.wg3_4.drops+f.wg5.drops:null;
-    $('metrics').innerHTML=[
+    sameHTML('metrics',[
       metric('移动接口 · 载波',f.link==='ok'?'已连接':f.link==='bad'?'已断开':'未确认','WAN 地址'+(health.wan==='ok'?'已确认':'未确认')),
       metric('本地 DNS',health.dns==='ok'?'已监听':'待核实','未主动发起解析'),
       metric('设备 TCP · 重传 / 发送',fmt(f.retrans)+' / '+fmt(f.sent),'采样区间 '+fmt(f.elapsed)+' 秒'),
       metric('WG 接口 · 新增丢弃',fmt(drops),'不等于三地丢包数')
-    ].join('');
+    ].join(''));
     if(!light){renderMini();renderManage();}
   }
   function renderMini(){
@@ -416,7 +479,7 @@
     for(const id of ['chart','record','events','minute41','miniChart'])$(id).textContent='';
   }
   function staleUI(){
-    clearHistory();missingPeers();log.clear();lastGood=0;
+    clearHistory();missingPeers();log.clear();diagnosis.clear();lastGood=0;
     previous=journal=newBusiness=usageData=auditData=null;deviceAt=0;
     $('stateDot').className='dot neutral';
     $('title').textContent='当前状态待核实';$('fresh').textContent='没有新读数';
@@ -436,12 +499,13 @@
       '统计范围为 SSH 内的状态数据，含增量帧头。';
   }
   async function refresh(force=false){
-    if(sessionClosed||polling||actionBusy||document.hidden&&!force)return;
+    if(sessionClosed||polling||actionBusy||!armed||document.hidden)return;
+    const turn=generation;
     polling=true;$('refresh').disabled=true;
     try{
       const full=force||!hist||Date.now()-lastHist>59000||Date.now()<lastHist;
-      const response=await call(full?'series':'frame');
-      if(sessionClosed)return;
+      const response=await call(full?'series':'frame',turn);
+      if(turn!==generation||document.hidden||sessionClosed)return;
       const batch=window.U60Rounds.select(response.data,{
         prior:latest,estimate:lastGood?estimate():0,changed:connection!==response.connection
       });
@@ -474,8 +538,8 @@
       minuteLink();transfer(response.meter);
       $('busy').hidden=true;$('content').hidden=false;
       renderLive();
-    }catch(e){if(!sessionClosed){warn(e);staleUI();}}
-    finally{polling=false;if(!sessionClosed)$('refresh').disabled=actionBusy;}
+    }catch(e){if(!sessionClosed&&turn===generation&&!document.hidden){warn(e);staleUI();}}
+    finally{polling=false;if(!sessionClosed)$('refresh').disabled=actionBusy;drain();}
   }
   function ask(title,msg,yes){
     return new Promise(resolve=>{
@@ -509,7 +573,7 @@
     }catch(e){warn(e);}
     finally{
       actionBusy=false;
-      if(!sessionClosed){button.textContent=old;setRole();$('refresh').disabled=false;}
+      if(!sessionClosed){button.textContent=old;setRole();$('refresh').disabled=false;}drain();
     }
   }
   function change(page){
@@ -556,27 +620,19 @@
   let redraw;
   window.addEventListener('resize',()=>{
     clearTimeout(redraw);redraw=setTimeout(()=>{
-      if(sessionClosed||!hist)return;
+      if(sessionClosed||!hist||!armed||document.hidden)return;
       if(view==='replay'&&model)renderMoment();else if(view==='live')renderMini();
     },90);
   });
   for(const evt of ['pointerdown','keydown','wheel']){
     window.addEventListener(evt,e=>{
-      if(e.isTrusted&&!sessionClosed&&Date.now()-accessed>10000){
+      if(e.isTrusted&&armed&&!document.hidden&&!sessionClosed&&Date.now()-accessed>10000){
         accessed=Date.now();call('touch').catch(()=>{});
       }
     },{passive:true});
   }
-  document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden&&!sessionClosed){
-      if(Date.now()-lastGood>26000)staleUI();
-      refresh(true);
-    }
-  });
-  refresh(true);
-  setInterval(()=>refresh(),12500);
-  setInterval(()=>{
-    if(sessionClosed||document.hidden)return;
+  function tick(){
+    if(sessionClosed||document.hidden||!armed)return;
     log.expire();
     if(peerSeen&&(Date.now()-peerSeen>21000||estimate()-peerData.now.s.at>21))missingPeers();
     if(!lastGood)return;
@@ -588,6 +644,10 @@
     if(journal?.proxy&&estimate()-journal.proxy.at>95){
       journal={...journal,proxy:null};log.update(journal);
     }
-    if(!polling&&!actionBusy)renderLive(true);
-  },2000);
+    if(!polling&&!actionBusy&&latest)renderLive(true);
+  }
+  document.addEventListener('visibilitychange',resume);
+  window.addEventListener('pagehide',suspend);
+  window.addEventListener('pageshow',e=>{if(e.persisted)resume();});
+  resume();
 })();

@@ -2,8 +2,10 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OpenU60 · M7 网络中心</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css">
+<title>OpenU60 · M8 网络中心</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/review.css">
+<link rel="stylesheet" href="/compare.css"><link rel="stylesheet" href="/diagnosis.css">
+<script src="/compare.js" defer></script><script src="/diagnosis.js" defer></script>
 <script src="/chart.js" defer></script><script src="/peers.js" defer></script>
 <script src="/incidents.js" defer></script><script src="/timeline.js" defer></script>
 <script src="/health.js" defer></script><script src="/paths.js" defer></script>
@@ -14,7 +16,7 @@
 <body>
 <div id="desk">
 <header><div class="wrap top">
-  <div class="brand"><img src="/icon.svg" width="37" height="37" alt=""><b>OpenU60</b><span>网络中心 · M7</span></div>
+  <div class="brand"><img src="/icon.svg" width="37" height="37" alt=""><b>OpenU60</b><span>网络中心 · M8</span></div>
   <nav aria-label="切换视图">
     <button data-page="live" aria-current="page">实时概览</button>
     <button data-page="peers">对端与保活</button>
@@ -47,6 +49,7 @@
     <button data-section="timeline">事件归并</button>
     <button data-section="sources5">数据与权限</button>
   </div>
+  <article id="diagnosis" tabindex="-1" aria-label="故障分析" hidden></article>
   <div id="callouts" aria-live="polite"></div><button class="liveLogLink" id="logLink"><span>代理采集与网络事件</span><span>查看时间线 ↗</span></button>
   <div class="split">
     <article class="card mesh">
@@ -244,7 +247,7 @@
 </section>
 </div>
 </main>
-<footer class="wrap"><span>OpenU60　M7 · 线路回顾</span><span>设备数据经 SSH 加密传输　·　北京时间</span></footer>
+<footer class="wrap"><span>OpenU60　M8 · 故障分析与时段对照</span><span>设备数据经 SSH 加密传输　·　北京时间</span></footer>
 </div>
 <dialog id="confirm"><h2 id="askTitle"></h2><p id="askText"></p><form method="dialog"><button class="button" value="no">取消</button><button id="yes" class="primary" value="yes">确认</button></form></dialog>
 <div class="locked" id="locked" hidden><img src="/icon.svg" width="50" height="50" alt=""><h1>网络中心已锁定</h1><p>此窗口已停止读取数据。请关闭窗口，重新打开管理或只读入口。</p></div>

@@ -10,6 +10,10 @@ const chromiumFile=[
 ].find(p=>fs.existsSync(p));
 const base='https://u60.invalid';
 const mime={
+    '/diagnosis.css':['diagnosis.css','text/css; charset=utf-8'],
+    '/diagnosis.js':['diagnosis.js','application/javascript; charset=utf-8'],
+    '/compare.css':['compare.css','text/css; charset=utf-8'],
+    '/compare.js':['compare.js','application/javascript; charset=utf-8'],
     '/':['index.html','text/html; charset=utf-8'],
     '/chart.js':['chart.js','application/javascript; charset=utf-8'],
     '/peers.js':['peers.js','application/javascript; charset=utf-8'],
@@ -103,12 +107,14 @@ async function check(role){
         await runner.page.locator('#logBody:not([hidden])').waitFor({state:'visible',timeout:5000});
         if(await runner.page.locator('.sourceCell').count()!==5)throw new Error('timeline');
         if(await runner.page.locator('#review6 .r6-track').count()!==3||
+           await runner.page.locator('#review6 .u8-station').count()!==3||
+           await runner.page.locator('#diagnosis summary').count()!==1||
            await runner.page.locator('#review6 .r6-cell').count()!==180||
            await runner.page.locator('#qualityList .qrow').count()!==3||
            await runner.page.locator('#healthLayers .layer').count()!==4||
            await runner.page.locator('#clocks5 .layer').count()!==4||
            await runner.page.locator('#biz .bcard').count()!==3)throw new Error('dashboard');
-        console.log('PASS M6.5 drop evidence and M7 grouped reads and three review tracks, M4.3 timeline, M1.2 health, M3.1 paths and M5 timestamps');
+        console.log('PASS M8 diagnosis, three period comparisons and M7 grouped reads, M4.3 timeline, M1.2 health, M3.1 paths and M5 timestamps');
         console.log('PASS desktop '+role+' via trusted SSH, live status, history and five WireGuard peers');
     }finally{await runner.close();}
 }

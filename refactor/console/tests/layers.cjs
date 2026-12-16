@@ -18,4 +18,10 @@ const proxy={at:t,seq:42,state:'ok',controller:'available',mapped_missing:0,reas
    const n=[3,2,1][i];return [k,{mode:'progress',active:n,paired:n,progress:n,new_rx:0,reset:0}];
  }))};
 journal.proxy=proxy;
-module.exports={sample,manual,proxy,at:t,now,journal,peers};
+function combined(){
+  const bundle=snapshot();
+  bundle.now.sample.business=structuredClone(manual);
+  bundle.journal.proxy=structuredClone(proxy);
+  return bundle;
+}
+module.exports={sample,manual,proxy,at:t,now,journal,peers,combined};

@@ -232,7 +232,7 @@
    $('journalMinute').hidden=true;$('journalMinute').onclick=null;$('recentCapture').hidden=true;
   }
   return {
-   clear,draw,
+   clear,draw,episodes:()=>episodes,
    expire(){if(seen&&Date.now()-seen>29000)clear();},
    update(d){
     if(!check(d))return clear();
