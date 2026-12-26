@@ -1,0 +1,386 @@
+#!/bin/sh
+set -eu
+trap '' HUP
+
+STATE_DIR="/data/openwrt-custom/state"
+STATE_FILE="$STATE_DIR/adb.json"
+PID_FILE="/tmp/.u60-adb.pid"
+LOCK_FILE="/tmp/.u60-adb-mgr.lock"
+USB_FLOCK="/dev/.u60-usb-bind.flock"
+USB_PID_LOCK="/dev/.u60-usb-bind.lock"
+USB_PROG_LOCK="/tmp/usb_bind_in_progress"
+LOG_FILE="/tmp/u60-adb-mgr.log"
+G1="/sys/kernel/config/usb_gadget/g1"
+FFS_DIR="/dev/usb-ffs/adb"
+PROP_SO="/usr/lib/libu60_adb_prop.so"
+ADBD_LOADER="/proc/1/root/lib/ld-musl-aarch64.so.1"
+ADBD_LIBPATH="/proc/1/root/usr/lib:/proc/1/root/lib"
+ADBD_BIN="/proc/1/root/sbin/adbd"
+PORT=5555
+
+mkdir -p "$STATE_DIR"
+
+log_msg() {
+  echo "$(date '+%Y-%m-%d %H:%M:%S') [u60-adb-mgr] $*" >> "$LOG_FILE" 2>/dev/null || true
+}
+
+read_state() {
+  USB=0
+  WIFI=0
+  if [ -f "$STATE_FILE" ]; then
+    grep -q '"usb"[[:space:]]*:[[:space:]]*true' "$STATE_FILE" && USB=1 || true
+    grep -q '"wifi"[[:space:]]*:[[:space:]]*true' "$STATE_FILE" && WIFI=1 || true
+  fi
+}
+
+write_state() {
+  u_bool=false; [ "$1" = "1" ] && u_bool=true
+  w_bool=false; [ "$2" = "1" ] && w_bool=true
+  tmp="$STATE_FILE.tmp.$$"
+  printf '{"usb":%s,"wifi":%s,"port":%d}\n' "$u_bool" "$w_bool" "$PORT" > "$tmp"
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$STATE_FILE"
+}
+
+is_host_role() {
+  [ "$(cat /sys/devices/platform/soc/a600000.ssusb/mode 2>/dev/null || true)" = "host" ] && return 0
+  case "$(cat /sys/class/typec/port0/data_role 2>/dev/null || true)" in *"[host]"*) return 0 ;; esac
+  return 1
+}
+
+get_udc_name() {
+  ls -1 /sys/class/udc 2>/dev/null | head -n 1 || true
+}
+
+restore_f1_device_class() {
+  f1_tgt="$(readlink "$G1/configs/c.1/f1" 2>/dev/null || true)"
+  case "$f1_tgt" in
+    *rndis*)
+      echo 0xef > "$G1/bDeviceClass" 2>/dev/null || true
+      echo 0x02 > "$G1/bDeviceSubClass" 2>/dev/null || true
+      echo 0x01 > "$G1/bDeviceProtocol" 2>/dev/null || true
+      ;;
+    *ecm*)
+      echo 0x02 > "$G1/bDeviceClass" 2>/dev/null || true
+      echo 0x00 > "$G1/bDeviceSubClass" 2>/dev/null || true
+      echo 0x00 > "$G1/bDeviceProtocol" 2>/dev/null || true
+      ;;
+    *)
+      echo 0x00 > "$G1/bDeviceClass" 2>/dev/null || true
+      echo 0x00 > "$G1/bDeviceSubClass" 2>/dev/null || true
+      echo 0x00 > "$G1/bDeviceProtocol" 2>/dev/null || true
+      ;;
+  esac
+}
+
+ensure_usb_net_bridge() {
+  for uif in usb0 usb1 ncm0 ecm0 rndis0; do
+    if [ -d "/sys/class/net/$uif" ]; then
+      devp="$(readlink "/sys/class/net/$uif" 2>/dev/null || true)"
+      case "$devp" in *xhci*) continue ;; esac
+      ip link set dev "$uif" up >/dev/null 2>&1 || true
+      if [ -d /sys/class/net/br-lan ]; then
+        ip link set dev "$uif" master br-lan >/dev/null 2>&1 || true
+      fi
+    fi
+  done
+}
+
+find_adbd_pids() {
+  if [ -f "$PID_FILE" ]; then
+    p="$(cat "$PID_FILE" 2>/dev/null || true)"
+    if [ -n "$p" ] && [ -d "/proc/$p" ] && tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q '/proc/1/root/sbin/adbd'; then
+      echo "$p"
+    fi
+  fi
+  for p in $(pidof ld-musl-aarch64.so.1 2>/dev/null || true); do
+    if tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q '/proc/1/root/sbin/adbd'; then
+      echo "$p"
+    fi
+  done
+}
+
+kill_adbd() {
+  pids="$(find_adbd_pids | sort -u)"
+  if [ -n "$pids" ]; then
+    kill $pids >/dev/null 2>&1 || true
+  fi
+  i=0
+  while [ "$i" -lt 20 ]; do
+    pids="$(find_adbd_pids | sort -u)"
+    [ -z "$pids" ] && break
+    usleep 100000 2>/dev/null || sleep 1
+    i=$((i + 1))
+  done
+  pids="$(find_adbd_pids | sort -u)"
+  if [ -n "$pids" ]; then
+    kill -9 $pids >/dev/null 2>&1 || true
+  fi
+  rm -f "$PID_FILE"
+}
+
+start_adbd_proc() {
+  usb_flag="$1"
+  tcp_port="$2"
+  serial="$(cat "$G1/strings/0x409/serialnumber" 2>/dev/null || echo 'U60Pro')"
+  env -i \
+    PATH="/usr/sbin:/usr/bin:/sbin:/bin" \
+    HOME="/root" \
+    TERM="xterm" \
+    SHELL="/bin/sh" \
+    LD_PRELOAD="$PROP_SO" \
+    U60_ADB_USB="$usb_flag" \
+    U60_ADB_TCP_PORT="$tcp_port" \
+    U60_ADB_SERIAL="$serial" \
+    "$ADBD_LOADER" --library-path "$ADBD_LIBPATH" "$ADBD_BIN" \
+    7>&- 8>&- 9>&- </dev/null >/tmp/u60-adb.log 2>&1 &
+  echo "$!" > "$PID_FILE"
+  log_msg "started adbd pid=$! usb=$usb_flag tcp=$tcp_port"
+}
+
+mount_ffs() {
+  mkdir -p "$G1/functions/ffs.adb" "$FFS_DIR"
+  if ! grep -q " $FFS_DIR functionfs " /proc/mounts 2>/dev/null; then
+    mount -t functionfs adb "$FFS_DIR"
+  fi
+}
+
+umount_ffs() {
+  if grep -q " $FFS_DIR functionfs " /proc/mounts 2>/dev/null; then
+    umount "$FFS_DIR" >/dev/null 2>&1 || umount -l "$FFS_DIR" >/dev/null 2>&1 || true
+  fi
+}
+
+is_adbd_running() {
+  [ -n "$(find_adbd_pids)" ] && return 0 || return 1
+}
+
+is_tcp_listening() {
+  netstat -tln 2>/dev/null | grep -qE "[:.]${PORT}[[:space:]]" && return 0 || return 1
+}
+
+is_usb_bound() {
+  [ -L "$G1/configs/c.1/f2" ] && readlink "$G1/configs/c.1/f2" | grep -q 'ffs.adb' && return 0 || return 1
+}
+
+bind_udc_retry() {
+  target_udc="$1"
+  [ -n "$target_udc" ] || return 1
+  r=0
+  while [ "$r" -lt 4 ]; do
+    err_out="$(sh -c 'echo "$1" > "$2"' _ "$target_udc" "$G1/UDC" 2>&1)" && return 0
+    log_msg "bind UDC attempt $((r+1)) failed: $err_out"
+    usleep 250000 2>/dev/null || sleep 1
+    r=$((r + 1))
+  done
+  return 1
+}
+
+print_status() {
+  ok="${1:-true}"
+  err="${2:-}"
+  read_state
+  u_bool=false; [ "$USB" = "1" ] && u_bool=true
+  w_bool=false; [ "$WIFI" = "1" ] && w_bool=true
+  run_bool=false; is_adbd_running && run_bool=true
+  tcp_bool=false; is_tcp_listening && tcp_bool=true
+  ub_bool=false; is_usb_bound && ub_bool=true
+  if [ -n "$err" ]; then
+    printf '{"ok":%s,"usb":%s,"wifi":%s,"port":%d,"running":%s,"tcp_listening":%s,"usb_bound":%s,"error":"%s"}\n' \
+      "$ok" "$u_bool" "$w_bool" "$PORT" "$run_bool" "$tcp_bool" "$ub_bool" "$err"
+  else
+    printf '{"ok":%s,"usb":%s,"wifi":%s,"port":%d,"running":%s,"tcp_listening":%s,"usb_bound":%s}\n' \
+      "$ok" "$u_bool" "$w_bool" "$PORT" "$run_bool" "$tcp_bool" "$ub_bool"
+  fi
+}
+
+apply_state() {
+  read_state
+  tcp_port=0
+  [ "$WIFI" = "1" ] && tcp_port="$PORT"
+  log_msg "apply_state usb=$USB wifi=$WIFI tcp_port=$tcp_port"
+
+  exec 8>"$USB_FLOCK"
+  flock -w 10 8 || { log_msg "usb_lock_busy"; LAST_ERR="usb_lock_busy"; return 1; }
+  echo "$$" > "$USB_PID_LOCK"
+  echo "$$" > "$USB_PROG_LOCK"
+  trap 'rm -f "$USB_PID_LOCK" "$USB_PROG_LOCK"' EXIT INT TERM
+
+  # Case 1: Both off
+  if [ "$USB" = "0" ] && [ "$WIFI" = "0" ]; then
+    if is_usb_bound && ! is_host_role; then
+      udc="$(get_udc_name)"
+      echo "" > "$G1/UDC" 2>/dev/null || true
+      rm -f "$G1/configs/c.1/f2" 2>/dev/null || true
+      restore_f1_device_class
+      kill_adbd
+      umount_ffs
+      [ -n "$udc" ] && bind_udc_retry "$udc" || true
+      sleep 1
+      ensure_usb_net_bridge
+    else
+      kill_adbd
+      umount_ffs
+    fi
+    rm -f "$USB_PID_LOCK" "$USB_PROG_LOCK"
+    return 0
+  fi
+
+  # Case 2: Wi-Fi only
+  if [ "$USB" = "0" ] && [ "$WIFI" = "1" ]; then
+    if is_usb_bound && ! is_host_role; then
+      udc="$(get_udc_name)"
+      echo "" > "$G1/UDC" 2>/dev/null || true
+      rm -f "$G1/configs/c.1/f2" 2>/dev/null || true
+      restore_f1_device_class
+      kill_adbd
+      umount_ffs
+      [ -n "$udc" ] && bind_udc_retry "$udc" || true
+      sleep 1
+      ensure_usb_net_bridge
+    else
+      kill_adbd
+      umount_ffs
+    fi
+    start_adbd_proc 0 "$tcp_port"
+    w=0
+    while [ "$w" -lt 20 ]; do
+      is_tcp_listening && break
+      usleep 100000 2>/dev/null || sleep 1
+      w=$((w + 1))
+    done
+    rm -f "$USB_PID_LOCK" "$USB_PROG_LOCK"
+    return 0
+  fi
+
+  # Case 3: Host role active
+  if is_host_role; then
+    kill_adbd
+    if [ "$WIFI" = "1" ]; then
+      start_adbd_proc 0 "$tcp_port"
+      usleep 400000 2>/dev/null || sleep 1
+    fi
+    rm -f "$USB_PID_LOCK" "$USB_PROG_LOCK"
+    return 0
+  fi
+
+  # Case 4: USB enabled (with or without Wi-Fi)
+  udc="$(get_udc_name)"
+  if [ -n "$(cat "$G1/UDC" 2>/dev/null || true)" ]; then
+    echo "" > "$G1/UDC" 2>/dev/null || true
+    usleep 100000 2>/dev/null || true
+  fi
+  rm -f "$G1/configs/c.1/f2" 2>/dev/null || true
+  kill_adbd
+  mount_ffs
+  start_adbd_proc 1 "$tcp_port"
+
+  w=0
+  while [ "$w" -lt 40 ]; do
+    ready="$(cat "$G1/functions/ffs.adb/ready" 2>/dev/null || echo 0)"
+    if [ "$ready" = "1" ] && [ -e "$FFS_DIR/ep1" ] && [ -e "$FFS_DIR/ep2" ]; then
+      break
+    fi
+    usleep 100000 2>/dev/null || sleep 1
+    w=$((w + 1))
+  done
+
+  ready="$(cat "$G1/functions/ffs.adb/ready" 2>/dev/null || echo 0)"
+  if [ "$ready" = "1" ] && [ -e "$FFS_DIR/ep1" ]; then
+    usleep 150000 2>/dev/null || true
+    echo 0xef > "$G1/bDeviceClass" 2>/dev/null || true
+    echo 0x02 > "$G1/bDeviceSubClass" 2>/dev/null || true
+    echo 0x01 > "$G1/bDeviceProtocol" 2>/dev/null || true
+    [ -n "$(cat "$G1/UDC" 2>/dev/null || true)" ] && echo "" > "$G1/UDC" 2>/dev/null || true
+    rm -f "$G1/configs/c.1/f2" 2>/dev/null || true
+    ln -s "$G1/functions/ffs.adb" "$G1/configs/c.1/f2" 2>>"$LOG_FILE" || true
+    if [ -n "$udc" ] && ! bind_udc_retry "$udc"; then
+      rm -f "$G1/configs/c.1/f2" 2>/dev/null || true
+      restore_f1_device_class
+      [ -n "$udc" ] && bind_udc_retry "$udc" || true
+      sleep 1
+      ensure_usb_net_bridge
+      rm -f "$USB_PID_LOCK" "$USB_PROG_LOCK"
+      LAST_ERR="udc_bind_failed"
+      return 1
+    fi
+    log_msg "composite usb bind succeeded (f1+f2 ffs.adb -> $udc)"
+  else
+    log_msg "ffs_ep1_timeout ready=$ready"
+    restore_f1_device_class
+    [ -n "$udc" ] && bind_udc_retry "$udc" || true
+    sleep 1
+    ensure_usb_net_bridge
+    rm -f "$USB_PID_LOCK" "$USB_PROG_LOCK"
+    LAST_ERR="ffs_ep1_timeout"
+    return 1
+  fi
+  sleep 1
+  ensure_usb_net_bridge
+  if [ "$WIFI" = "1" ]; then
+    w=0
+    while [ "$w" -lt 15 ]; do
+      is_tcp_listening && break
+      usleep 100000 2>/dev/null || sleep 1
+      w=$((w + 1))
+    done
+  fi
+  rm -f "$USB_PID_LOCK" "$USB_PROG_LOCK"
+  return 0
+}
+
+LAST_ERR=""
+cmd="${1:-status}"
+case "$cmd" in
+  status)
+    print_status true
+    ;;
+  set-usb)
+    val="${2:-0}"
+    [ "$val" = "1" ] || [ "$val" = "true" ] && val=1 || val=0
+    exec 7>"$LOCK_FILE"
+    flock -w 15 7 || { print_status false "busy"; exit 1; }
+    read_state
+    write_state "$val" "$WIFI"
+    if apply_state; then
+      print_status true
+    else
+      print_status false "${LAST_ERR:-apply_failed}"
+      exit 1
+    fi
+    ;;
+  set-wifi)
+    val="${2:-0}"
+    [ "$val" = "1" ] || [ "$val" = "true" ] && val=1 || val=0
+    exec 7>"$LOCK_FILE"
+    flock -w 15 7 || { print_status false "busy"; exit 1; }
+    read_state
+    write_state "$USB" "$val"
+    if apply_state; then
+      print_status true
+    else
+      print_status false "${LAST_ERR:-apply_failed}"
+      exit 1
+    fi
+    ;;
+  apply)
+    exec 7>"$LOCK_FILE"
+    flock -w 15 7 || { log_msg "apply lock busy"; exit 1; }
+    if apply_state; then
+      print_status true
+    else
+      print_status false "${LAST_ERR:-apply_failed}"
+      exit 1
+    fi
+    ;;
+  stop)
+    exec 7>"$LOCK_FILE"
+    flock -w 15 7 || exit 1
+    kill_adbd
+    ;;
+  *)
+    echo "Usage: $0 {status|set-usb <0|1>|set-wifi <0|1>|apply|stop}" >&2
+    exit 1
+    ;;
+esac
+

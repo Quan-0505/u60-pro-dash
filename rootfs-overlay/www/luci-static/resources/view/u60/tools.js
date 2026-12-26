@@ -775,14 +775,16 @@ return view.extend({
 			L.resolveDefault(fs.exec('/usr/bin/u60-ctl', [ 'sms-list' ]), { stdout: '{}' }),
 			L.resolveDefault(fs.exec('/usr/sbin/u60-bark', [ 'status' ]), { stdout: '{}' }),
 			L.resolveDefault(fs.exec('/usr/bin/u60-ctl', [ 'speedtest-get' ]), { stdout: '{}' }),
-			L.resolveDefault(fs.read('/data/openwrt-custom/state/sms_read.dat'), null)
+			L.resolveDefault(fs.read('/data/openwrt-custom/state/sms_read.dat'), null),
+			L.resolveDefault(fs.exec('/usr/bin/u60-ctl', [ 'adb-status' ]), { stdout: '{}' })
 		]).then(function(res) {
-			var st = {}, sms = {}, bark = {}, spdt = {};
+			var st = {}, sms = {}, bark = {}, spdt = {}, adb = {};
 			try { st = JSON.parse(res[0] || '{}'); } catch (e) {}
 			try { sms = JSON.parse((res[1] && res[1].stdout) || '{}'); } catch (e) {}
 			try { bark = JSON.parse((res[2] && res[2].stdout) || '{}'); } catch (e) {}
 			try { spdt = JSON.parse((res[3] && res[3].stdout) || '{}'); } catch (e) {}
-			return [ st, sms, bark, spdt, res[4] ];
+			try { adb = JSON.parse((res[5] && res[5].stdout) || '{}'); } catch (e) {}
+			return [ st, sms, bark, spdt, res[4], adb ];
 		});
 	},
 
@@ -1140,6 +1142,8 @@ return view.extend({
 		var barkObj = loaded[2] || {};
 		var spdtObj = loaded[3] || {};
 		var initReadRaw = loaded[4] || '';
+		var adbObj = loaded[5] || {};
+		var lanHost = (window.location && window.location.hostname) || '192.168.0.1';
 		var bcfg = barkObj.config || {};
 		var bhist = barkObj.history || [];
 		var m = st.modem || {};
@@ -1152,7 +1156,7 @@ return view.extend({
 		var savedTab = 'sms';
 		try {
 			var stTab = window.sessionStorage.getItem(ACTIVE_TAB_KEY);
-			if (stTab && [ 'sms', 'push', 'at', 'device' ].indexOf(stTab) >= 0) savedTab = stTab;
+			if (stTab && [ 'sms', 'push', 'at', 'device', 'adb' ].indexOf(stTab) >= 0) savedTab = stTab;
 		} catch (e) {}
 		this.activeTab = savedTab;
 
@@ -1209,7 +1213,20 @@ return view.extend({
 				'class': 'ut-tab-btn' + (savedTab === 'device' ? ' is-active' : ''),
 				'data-ut-tab': 'device',
 				'click': function() { self.switchMainTab('device'); }
-			}, [ '设备与测速源' ])
+			}, [ '设备与测速源' ]),
+			E('button', {
+				'type': 'button',
+				'class': 'ut-tab-btn' + (savedTab === 'adb' ? ' is-active' : ''),
+				'data-ut-tab': 'adb',
+				'click': function() { self.switchMainTab('adb'); }
+			}, [
+				E('span', {
+					'id': 'u60-tab-adb-dot',
+					'class': 'ut-dot',
+					'style': 'background:' + ((adbObj.usb || adbObj.wifi) ? '#10b981' : 'rgba(148,163,184,0.45)') + ';'
+				}),
+				'ADB'
+			])
 		]);
 		wrapper.appendChild(tabBar);
 
@@ -2323,6 +2340,259 @@ return view.extend({
 			])
 		]);
 		body.appendChild(paneDevice);
+
+		// =====================================================================
+		// PANE 5: ADB 调试管理 (Independent USB / Wi-Fi ADB Switches)
+		// =====================================================================
+		var adbState = {
+			usb: !!adbObj.usb,
+			wifi: !!adbObj.wifi,
+			port: Number(adbObj.port) || 5555,
+			running: !!adbObj.running,
+			tcp_listening: !!adbObj.tcp_listening,
+			usb_bound: !!adbObj.usb_bound
+		};
+		var adbBusy = false;
+
+		var adbStatusText = function(stObj) {
+			if (stObj.usb && stObj.wifi) return { cls: 'is-green', txt: '双开 · 有线 + 无线' };
+			if (stObj.usb) return { cls: 'is-blue', txt: '仅开启有线 USB' };
+			if (stObj.wifi) return { cls: 'is-green', txt: '仅开启无线 Wi-Fi' };
+			return { cls: '', txt: '已关闭' };
+		};
+
+		var applyAdbUi = function(stObj) {
+			adbState.usb = !!stObj.usb;
+			adbState.wifi = !!stObj.wifi;
+			adbState.port = Number(stObj.port) || 5555;
+			adbState.running = !!stObj.running;
+			adbState.tcp_listening = !!stObj.tcp_listening;
+			adbState.usb_bound = !!stObj.usb_bound;
+
+			var dot = document.getElementById('u60-tab-adb-dot');
+			if (dot) dot.style.background = (adbState.usb || adbState.wifi) ? '#10b981' : 'rgba(148,163,184,0.45)';
+
+			var badge = document.getElementById('u60-adb-badge');
+			if (badge) {
+				var info = adbStatusText(adbState);
+				badge.className = 'ut-pill' + (info.cls ? (' ' + info.cls) : '');
+				badge.textContent = info.txt;
+			}
+			var swU = document.getElementById('u60-adb-usb-sw');
+			var swW = document.getElementById('u60-adb-wifi-sw');
+			if (swU) swU.checked = adbState.usb;
+			if (swW) swW.checked = adbState.wifi;
+
+			var uSub = document.getElementById('u60-adb-usb-sub');
+			if (uSub) uSub.textContent = adbState.usb ? (adbState.usb_bound ? '已启用 · 与 USB 网卡复合共存' : '已开启（等待 USB 主机连接）') : '已关闭 · 切换时有线网络会瞬断 2~3 秒';
+			var uMode = document.getElementById('u60-adb-usb-mode');
+			if (uMode) uMode.textContent = adbState.usb_bound ? '复合模式 · CDC-NCM + ADB' : '纯网卡模式 · CDC-NCM';
+
+			var wSub = document.getElementById('u60-adb-wifi-sub');
+			if (wSub) wSub.textContent = adbState.wifi ? (adbState.tcp_listening ? ('监听 :' + adbState.port + ' · 仅限局域网') : ('已开启 :' + adbState.port + '（启动中）')) : '已关闭 · 开启后仅限局域网访问';
+
+			var rtRun = document.getElementById('u60-adb-rt-run');
+			if (rtRun) {
+				rtRun.textContent = adbState.running ? '运行中' : '未运行';
+				rtRun.style.color = adbState.running ? '#10b981' : 'var(--ut-muted)';
+			}
+			var rtUsb = document.getElementById('u60-adb-rt-usb');
+			if (rtUsb) {
+				rtUsb.textContent = adbState.usb_bound ? '已绑定 (f2)' : '未绑定';
+				rtUsb.style.color = adbState.usb_bound ? '#10b981' : 'var(--ut-muted)';
+			}
+			var rtTcp = document.getElementById('u60-adb-rt-tcp');
+			if (rtTcp) {
+				rtTcp.textContent = adbState.tcp_listening ? ('监听 :' + adbState.port) : '未监听';
+				rtTcp.style.color = adbState.tcp_listening ? '#10b981' : 'var(--ut-muted)';
+			}
+		};
+
+		var setAdbDisabled = function(dis) {
+			adbBusy = dis;
+			var swU = document.getElementById('u60-adb-usb-sw');
+			var swW = document.getElementById('u60-adb-wifi-sw');
+			if (swU) swU.disabled = dis;
+			if (swW) swW.disabled = dis;
+		};
+
+		var pollAdbAfterReconnect = function(left, okMsg) {
+			return fs.exec('/usr/bin/u60-ctl', [ 'adb-status' ]).then(function(res) {
+				var j = {};
+				try { j = JSON.parse((res && res.stdout) || '{}'); } catch (e) {}
+				if (j && typeof j.usb === 'boolean') {
+					applyAdbUi(j);
+					setAdbDisabled(false);
+					toastInfo(okMsg);
+					return;
+				}
+				throw new Error('bad_json');
+			}).catch(function() {
+				if (left > 1) {
+					window.setTimeout(function() { pollAdbAfterReconnect(left - 1, okMsg); }, 1200);
+				} else {
+					setAdbDisabled(false);
+					toastInfo('操作已下发，如通过 USB 访问请刷新页面确认最新状态');
+				}
+			});
+		};
+
+		var refreshAdbStatus = function(showTip) {
+			return fs.exec('/usr/bin/u60-ctl', [ 'adb-status' ]).then(function(res) {
+				var j = {};
+				try { j = JSON.parse((res && res.stdout) || '{}'); } catch (e) {}
+				if (j && typeof j.usb === 'boolean') {
+					applyAdbUi(j);
+					if (showTip) toastInfo('已刷新 ADB 实时状态');
+				} else if (showTip) {
+					ui.addNotification(null, E('p', '读取 ADB 状态失败'), 'warning');
+				}
+			}).catch(function() {
+				if (showTip) ui.addNotification(null, E('p', '读取 ADB 状态异常，请稍后重试'), 'warning');
+			});
+		};
+
+		var toggleAdb = function(kind, next) {
+			if (adbBusy) return;
+			setAdbDisabled(true);
+			var cmd = kind === 'usb' ? 'set-adb-usb' : 'set-adb-wifi';
+			var label = kind === 'usb' ? '有线 USB ADB' : '无线 Wi-Fi ADB';
+			var msg = label + (next ? ' 已开启' : ' 已关闭');
+			toastInfo('正在' + (next ? '开启 ' : '关闭 ') + label + (kind === 'usb' ? '（有线网卡可能瞬断 2~3 秒）...' : '...'));
+			fs.exec('/usr/bin/u60-ctl', [ cmd, next ? '1' : '0' ]).then(function(res) {
+				var j = {};
+				try { j = JSON.parse((res && res.stdout) || '{}'); } catch (e) {}
+				if (j && j.ok && typeof j.usb === 'boolean') {
+					applyAdbUi(j);
+					setAdbDisabled(false);
+					toastInfo(msg + '（机身小屏已同步）');
+				} else if (j && j.error) {
+					applyAdbUi(j);
+					setAdbDisabled(false);
+					ui.addNotification(null, E('p', label + ' 切换失败：' + j.error), 'warning');
+				} else {
+					window.setTimeout(function() { pollAdbAfterReconnect(3, msg + '（机身小屏已同步）'); }, 2800);
+				}
+			}).catch(function() {
+				window.setTimeout(function() { pollAdbAfterReconnect(3, msg + '（机身小屏已同步）'); }, 2800);
+			});
+		};
+
+		var initAdbInfo = adbStatusText(adbState);
+		var adbCmdStr = 'adb connect ' + lanHost + ':' + adbState.port;
+
+		var paneAdb = E('div', {
+			'class': 'ut-pane' + (savedTab === 'adb' ? ' is-active' : ''),
+			'data-ut-pane': 'adb'
+		}, [
+			E('div', { 'class': 'ut-page-head' }, [
+				E('div', {}, [
+					E('h2', { 'class': 'ut-page-title' }, [ 'ADB 调试管理' ]),
+					E('p', { 'class': 'ut-page-sub' }, [ '独立控制有线 USB 与无线 Wi-Fi ADB，状态与机身 320×480 小屏实时双向同步。' ])
+				]),
+				E('button', {
+					'type': 'button',
+					'class': 'ut-btn',
+					'style': 'white-space:nowrap;',
+					'click': function() { refreshAdbStatus(true); }
+				}, [ '刷新状态' ])
+			]),
+
+			E('div', { 'class': 'ut-card', 'style': 'display:flex;flex-direction:column;gap:14px;margin-bottom:16px;' }, [
+				E('div', { 'style': 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;' }, [
+					E('div', {}, [
+						E('h3', { 'class': 'ut-card-title' }, [ 'ADB 调试开关（有线 USB / 无线 Wi-Fi）' ]),
+						E('p', { 'class': 'ut-card-desc' }, [ '两个开关完全独立；开启后可在电脑直接通过 USB 复合设备或局域网连接调试。' ])
+					]),
+					E('span', { 'id': 'u60-adb-badge', 'class': 'ut-pill' + (initAdbInfo.cls ? (' ' + initAdbInfo.cls) : '') }, [ initAdbInfo.txt ])
+				]),
+				E('div', { 'style': 'display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;' }, [
+					E('div', { 'class': 'ut-stat-box', 'style': 'display:flex;flex-direction:column;justify-content:space-between;gap:10px;' }, [
+						E('div', { 'style': 'display:flex;align-items:flex-start;justify-content:space-between;gap:12px;' }, [
+							E('div', { 'style': 'min-width:0;' }, [
+								E('div', { 'style': 'font-size:14px;font-weight:700;color:var(--ut-text);' }, [ '有线 USB ADB' ]),
+								E('div', { 'id': 'u60-adb-usb-sub', 'style': 'font-size:12px;color:var(--ut-muted);margin-top:3px;line-height:1.4;' }, [
+									adbState.usb ? (adbState.usb_bound ? '已启用 · 与 USB 网卡复合共存' : '已开启（等待 USB 主机连接）') : '已关闭 · 切换时有线网络会瞬断 2~3 秒'
+								])
+							]),
+							makeSwitch('u60-adb-usb-sw', adbState.usb, function(ev) {
+								toggleAdb('usb', !!(ev.target && ev.target.checked));
+							})
+						]),
+						E('div', { 'style': 'display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;padding-top:8px;border-top:1px dashed var(--ut-border);' }, [
+							E('span', { 'style': 'font-size:12px;color:var(--ut-muted);' }, [ '当前 USB 模式' ]),
+							E('code', { 'id': 'u60-adb-usb-mode', 'class': 'ut-mono', 'style': 'font-size:12px;color:var(--ut-text);' }, [
+								adbState.usb_bound ? '复合模式 · CDC-NCM + ADB' : '纯网卡模式 · CDC-NCM'
+							])
+						])
+					]),
+					E('div', { 'class': 'ut-stat-box', 'style': 'display:flex;flex-direction:column;justify-content:space-between;gap:10px;' }, [
+						E('div', { 'style': 'display:flex;align-items:flex-start;justify-content:space-between;gap:12px;' }, [
+							E('div', { 'style': 'min-width:0;' }, [
+								E('div', { 'style': 'font-size:14px;font-weight:700;color:var(--ut-text);' }, [ '无线 Wi-Fi ADB' ]),
+								E('div', { 'id': 'u60-adb-wifi-sub', 'style': 'font-size:12px;color:var(--ut-muted);margin-top:3px;line-height:1.4;' }, [
+									adbState.wifi ? (adbState.tcp_listening ? ('监听 :' + adbState.port + ' · 仅限局域网') : ('已开启 :' + adbState.port + '（启动中）')) : '已关闭 · 开启后仅限局域网访问'
+								])
+							]),
+							makeSwitch('u60-adb-wifi-sw', adbState.wifi, function(ev) {
+								toggleAdb('wifi', !!(ev.target && ev.target.checked));
+							})
+						]),
+						E('div', { 'style': 'display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;flex-wrap:wrap;padding-top:8px;border-top:1px dashed var(--ut-border);' }, [
+							E('code', { 'class': 'ut-mono', 'style': 'font-size:12px;color:var(--ut-primary);' }, [ adbCmdStr ]),
+							E('button', {
+								'type': 'button',
+								'class': 'ut-btn',
+								'style': 'padding:4px 10px;font-size:12px;',
+								'click': function() {
+									var done = function() { toastInfo('已复制：' + adbCmdStr); };
+									if (navigator.clipboard && navigator.clipboard.writeText) {
+										navigator.clipboard.writeText(adbCmdStr).then(done).catch(function() {
+											var ta = document.createElement('textarea');
+											ta.value = adbCmdStr; document.body.appendChild(ta); ta.select();
+											try { document.execCommand('copy'); done(); } catch (e) {}
+											document.body.removeChild(ta);
+										});
+									} else {
+										var ta = document.createElement('textarea');
+										ta.value = adbCmdStr; document.body.appendChild(ta); ta.select();
+										try { document.execCommand('copy'); done(); } catch (e) {}
+										document.body.removeChild(ta);
+									}
+								}
+							}, [ '复制命令' ])
+						])
+					])
+				])
+			]),
+
+			E('div', { 'class': 'ut-card', 'style': 'display:flex;flex-direction:column;gap:14px;' }, [
+				E('div', {}, [
+					E('h3', { 'class': 'ut-card-title' }, [ '运行状态与安全策略' ]),
+					E('p', { 'class': 'ut-card-desc' }, [ '实时反映底层 adbd、USB ConfigFS 复合绑定与局域网监听状态。' ])
+				]),
+				E('div', { 'style': 'display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;' }, [
+					E('div', { 'class': 'ut-stat-box' }, [
+						E('span', { 'style': 'font-size:12px;color:var(--ut-muted);' }, [ 'adbd 进程' ]),
+						E('b', { 'id': 'u60-adb-rt-run', 'style': 'font-size:15px;color:' + (adbState.running ? '#10b981' : 'var(--ut-muted)') + ';' }, [ adbState.running ? '运行中' : '未运行' ])
+					]),
+					E('div', { 'class': 'ut-stat-box' }, [
+						E('span', { 'style': 'font-size:12px;color:var(--ut-muted);' }, [ 'USB 复合绑定' ]),
+						E('b', { 'id': 'u60-adb-rt-usb', 'style': 'font-size:15px;color:' + (adbState.usb_bound ? '#10b981' : 'var(--ut-muted)') + ';' }, [ adbState.usb_bound ? '已绑定 (f2)' : '未绑定' ])
+					]),
+					E('div', { 'class': 'ut-stat-box' }, [
+						E('span', { 'style': 'font-size:12px;color:var(--ut-muted);' }, [ 'TCP :' + adbState.port + ' 监听' ]),
+						E('b', { 'id': 'u60-adb-rt-tcp', 'style': 'font-size:15px;color:' + (adbState.tcp_listening ? '#10b981' : 'var(--ut-muted)') + ';' }, [ adbState.tcp_listening ? ('监听 :' + adbState.port) : '未监听' ])
+					])
+				]),
+				E('div', { 'style': 'font-size:12.5px;color:var(--ut-muted);line-height:1.55;padding:10px 12px;border-radius:10px;background:var(--ut-card-sub);border:1px solid var(--ut-border);' }, [
+					'安全策略：WAN 侧防火墙默认拦截 5555 端口，无线 ADB 仅在局域网可达；开关状态持久化至 ',
+					E('code', { 'class': 'ut-mono', 'style': 'font-size:12px;' }, [ '/data/openwrt-custom/state/adb.json' ]),
+					'，重启后自动按上次状态恢复。'
+				])
+			])
+		]);
+		body.appendChild(paneAdb);
 
 		if (window.requestAnimationFrame) {
 			window.requestAnimationFrame(function() {

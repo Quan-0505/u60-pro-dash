@@ -1,0 +1,11 @@
+#!/bin/sh /etc/rc.common
+START=92
+STOP=10
+
+start() {
+  [ -x /usr/sbin/u60-adb-mgr ] && /usr/sbin/u60-adb-mgr apply >/dev/null 2>&1 || true
+}
+
+stop() {
+  [ -x /usr/sbin/u60-adb-mgr ] && /usr/sbin/u60-adb-mgr stop >/dev/null 2>&1 || true
+}

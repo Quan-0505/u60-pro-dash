@@ -3353,6 +3353,14 @@ if (cmd == 'signaling') {
 	fs.writefile('/tmp/.u60-rep-fgt.txt', ssid);
 	spawn_detached('sh -c "/usr/sbin/u60-wifi-mgr repeater-forget \\"$(cat /tmp/.u60-rep-fgt.txt)\\" >/dev/null 2>&1; rm -f /tmp/.u60-rep-fgt.txt /tmp/u60-rep-scan.json"', '/tmp/u60-wifi-rep.log');
 	print(sprintf('%J\n', { ok: true, ssid }));
+} else if (cmd == 'adb-status') {
+	print(sh('/usr/sbin/u60-adb-mgr status') + '\n');
+} else if (cmd == 'set-adb-usb') {
+	let v = (ARGV[1] == '1' || ARGV[1] == 'true') ? '1' : '0';
+	print(sh('/usr/sbin/u60-adb-mgr set-usb ' + v) + '\n');
+} else if (cmd == 'set-adb-wifi') {
+	let v = (ARGV[1] == '1' || ARGV[1] == 'true') ? '1' : '0';
+	print(sh('/usr/sbin/u60-adb-mgr set-wifi ' + v) + '\n');
 } else {
 	print('{"ok":false,"error":"unknown u60-ctl command"}\n');
 	exit(1);

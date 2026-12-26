@@ -100,6 +100,8 @@ enum {
     ACT_WIFI_MASTER,
     ACT_WIFI_BAND,
     ACT_NFC_TOGGLE,
+    ACT_ADB_USB_TOGGLE,
+    ACT_ADB_WIFI_TOGGLE,
     ACT_WIFI_TXP,
     ACT_WIFI_CC,
     ACT_REFRESH_AMBR,
@@ -3832,7 +3834,7 @@ static int draw_sub_tools(gfx_ctx_t *g, const u60_state_t *s, const ui_nav_t *nv
 /* ============================================================================
  * STANDALONE SUBPAGE: SYSTEM SETTINGS (SUB_SETTINGS)
  * ============================================================================ */
-static int draw_sub_settings(gfx_ctx_t *g, const u60_state_t *s, const gfx_theme_t *th)
+static int draw_sub_settings(gfx_ctx_t *g, const u60_state_t *s, uint32_t now_ms, const gfx_theme_t *th)
 {
     char buf[96], hm[16];
     fmt_clock(hm, sizeof(hm), NULL, 0);
@@ -3939,12 +3941,35 @@ static int draw_sub_settings(gfx_ctx_t *g, const u60_state_t *s, const gfx_theme
     snprintf(buf, sizeof(buf), "已运行 %ldh %ldm", s->uptime_sec / 3600, (s->uptime_sec % 3600) / 60);
     gfx_text_vcenter(g, FONT_UI, 12, 210, 353, buf, th->txt_muted, 255, ALIGN_LEFT);
 
-    /* Row 6: 3C Certification Footer Card (icon & CMIIT ID extracted from stock devui) */
-    gfx_glass_card(g, 10, 374, 300, 92, 16, 0);
-    gfx_draw_ccc_cert(g, 160 - 77 / 2, 381, th->txt_main, 242);
-    gfx_text_vcenter(g, FONT_UI, 11, 160, 452, "产品认证 · CMIIT ID: 24C4401A9361",
+    /* Row 6: Independent USB / Wi-Fi ADB Debug Switches (y=374, h=50) */
+    {
+        int u_on = s->adb_usb;
+        int u_busy = ms_before(now_ms, s->adb_usb_pend_until);
+        const char *u_sub = u_busy ? "切换中..." : (u_on ? "USB 已开" : "已关闭");
+        gfx_glass_card(g, 10, 374, 146, 50, 14, u_on);
+        gfx_text_vcenter(g, FONT_UI, 13, 20, 390, "有线 ADB", th->txt_main, 255, ALIGN_LEFT);
+        gfx_text_vcenter(g, FONT_UI, 11, 20, 409, u_sub,
+                         u_busy ? RGB(118, 182, 255) : th->txt_muted, 255, ALIGN_LEFT);
+        gfx_ios_switch_busy(g, 112, 389, 36, 20, u_on, u_busy, now_ms);
+        gfx_hit_add(g, 10, 374, 146, 50, ACT_ADB_USB_TOGGLE, 0);
+
+        int w_on = s->adb_wifi;
+        int w_busy = ms_before(now_ms, s->adb_wifi_pend_until);
+        const char *w_sub = w_busy ? "切换中..." : (w_on ? ":5555 已开" : "已关闭");
+        gfx_glass_card(g, 164, 374, 146, 50, 14, w_on);
+        gfx_text_vcenter(g, FONT_UI, 13, 174, 390, "无线 ADB", th->txt_main, 255, ALIGN_LEFT);
+        gfx_text_vcenter(g, FONT_UI, 11, 174, 409, w_sub,
+                         w_busy ? RGB(118, 182, 255) : th->txt_muted, 255, ALIGN_LEFT);
+        gfx_ios_switch_busy(g, 266, 389, 36, 20, w_on, w_busy, now_ms);
+        gfx_hit_add(g, 164, 374, 146, 50, ACT_ADB_WIFI_TOGGLE, 0);
+    }
+
+    /* Row 7: 3C Certification Footer Card (icon & CMIIT ID extracted from stock devui) */
+    gfx_glass_card(g, 10, 430, 300, 92, 16, 0);
+    gfx_draw_ccc_cert(g, 160 - 77 / 2, 437, th->txt_main, 242);
+    gfx_text_vcenter(g, FONT_UI, 11, 160, 508, "产品认证 · CMIIT ID: 24C4401A9361",
                      th->txt_muted, 235, ALIGN_CENTER);
-    return 472;
+    return 528;
 }
 
 static void draw_main_page(gfx_ctx_t *g, int page, const u60_state_t *s, const ui_nav_t *nv,
@@ -6314,7 +6339,7 @@ static void draw_subpage(gfx_ctx_t *g, ui_nav_t *nv, const u60_state_t *s, uint3
     case SUB_LATENCY:    end_y = draw_sub_latency(g, s, now_ms, th); break;
     case SUB_BARK:       end_y = draw_sub_bark(g, s, now_ms, th); break;
     case SUB_TOOLS:      end_y = draw_sub_tools(g, s, nv, now_ms, th); break;
-    case SUB_SETTINGS:   end_y = draw_sub_settings(g, s, th); break;
+    case SUB_SETTINGS:   end_y = draw_sub_settings(g, s, now_ms, th); break;
     case SUB_VOICE_LOG:  end_y = draw_sub_voice_log(g, s, nv, th); break;
     }
 
@@ -7286,6 +7311,18 @@ static void handle_action(int act, int param, int tap_x, ui_nav_t *nv, u60_state
         int next = !s->nfc_enabled;
         state_act_nfc_toggle(s, next, now_ms);
         show_toast(nv, next ? "NFC 触碰连接已启用" : "NFC 触碰连接已关闭", now_ms);
+        break;
+    }
+    case ACT_ADB_USB_TOGGLE: {
+        int next = !s->adb_usb;
+        state_act_adb_usb_toggle(s, next, now_ms);
+        show_toast(nv, next ? "正在开启有线 USB ADB..." : "正在关闭有线 USB ADB...", now_ms);
+        break;
+    }
+    case ACT_ADB_WIFI_TOGGLE: {
+        int next = !s->adb_wifi;
+        state_act_adb_wifi_toggle(s, next, now_ms);
+        show_toast(nv, next ? "正在开启无线 ADB (:5555)..." : "正在关闭无线 Wi-Fi ADB...", now_ms);
         break;
     }
     case ACT_WIFI_TXP:

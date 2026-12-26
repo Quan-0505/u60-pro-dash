@@ -339,11 +339,21 @@ if [ "${FORCE_REBIND:-0}" != "1" ] && [ -n "$udc_setting" ] && [ -L "$SYMLINK_F1
 	if [ -n "$cur_if" ] && [ -d "/sys/class/net/$cur_if" ] && \
 	   [ "$cur_pid" = "$want_pid_lc" ] && [ "$cur_bcd" = "0x0519" ] && \
 	   [ "$cur_spd" = "super-speed-plus" ] && [ "$cur_usb" = "0x0210" ]; then
+		adb_usb_want=0
+		[ -f /data/openwrt-custom/state/adb.json ] && grep -q '"usb"[[:space:]]*:[[:space:]]*true' /data/openwrt-custom/state/adb.json && adb_usb_want=1
+		adb_f2_ok=1
+		if [ "$adb_usb_want" = "1" ] && [ -e /dev/usb-ffs/adb/ep1 ]; then
+			[ -L "$G1/configs/c.1/f2" ] && readlink "$G1/configs/c.1/f2" | grep -q 'ffs.adb' || adb_f2_ok=0
+		elif [ "$adb_usb_want" = "0" ] && [ -L "$G1/configs/c.1/f2" ]; then
+			adb_f2_ok=0
+		fi
+		if [ "$adb_f2_ok" = "1" ]; then
 		case "$fuctions" in
 			rndis) case "$cur_f1" in *rndis.rndis*) enslave_usb_netdevs; exit 0 ;; esac ;;
 			ecm)   case "$cur_f1" in *ecm.ecm*)     enslave_usb_netdevs; exit 0 ;; esac ;;
 			ncm)   case "$cur_f1" in *ncm.0*)       enslave_usb_netdevs; exit 0 ;; esac ;;
 		esac
+		fi
 	fi
 fi
 
@@ -493,6 +503,13 @@ for element in $(printf '%s' "$fuctions" | tr ',' ' '); do
 	i=$((i + 1))
 done
 
+if [ -f /data/openwrt-custom/state/adb.json ] && grep -q '"usb"[[:space:]]*:[[:space:]]*true' /data/openwrt-custom/state/adb.json && [ -e /dev/usb-ffs/adb/ep1 ] && [ "$(cat "$G1/functions/ffs.adb/ready" 2>/dev/null || echo 0)" = "1" ]; then
+	echo 0xef > bDeviceClass 2>/dev/null || :
+	echo 0x02 > bDeviceSubClass 2>/dev/null || :
+	echo 0x01 > bDeviceProtocol 2>/dev/null || :
+	ln -s functions/ffs.adb configs/c.1/f2 2>/dev/null || :
+fi
+
 if [ "$link_os_desc" = "1" ]; then
 	ln -s configs/c.1 os_desc 2>/dev/null || :
 fi
@@ -522,6 +539,13 @@ if [ -n "$udcname" ] && ! is_host_role; then
 fi
 rm -f "$USB_LOCK" /tmp/usb_bind_in_progress
 
-echo "$(date '+%Y-%m-%d %H:%M:%S') [u60-usb-switch] bound $vid:$pid ($fuctions) -> ${udcname:-none}" >> "$LOG_FILE" 2>/dev/null || :
+_ppid_cmd="$(tr '\0' ' ' < /proc/$PPID/cmdline 2>/dev/null || :)"
+echo "$(date '+%Y-%m-%d %H:%M:%S') [u60-usb-switch] bound $vid:$pid ($fuctions) -> ${udcname:-none} force=${FORCE_REBIND:-0} ppid=$PPID($_ppid_cmd)" >> "$LOG_FILE" 2>/dev/null || :
+# Ensure USB ADB composite gadget stays intact if usb:true in adb.json
+if [ -f /data/openwrt-custom/state/adb.json ] && grep -q '"usb"[[:space:]]*:[[:space:]]*true' /data/openwrt-custom/state/adb.json && ! is_host_role; then
+	if [ ! -L "$G1/configs/c.1/f2" ] && [ -x /usr/sbin/u60-adb-mgr ] && [ "${U60_ADB_MGR_INTERNAL:-0}" != "1" ]; then
+		(trap '' HUP; sleep 1; /usr/sbin/u60-adb-mgr apply >/dev/null 2>&1) </dev/null &
+	fi
+fi
 cd /
 exit 0

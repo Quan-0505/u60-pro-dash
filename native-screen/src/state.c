@@ -43,6 +43,7 @@
 #define PREFS_PATH   "/data/openwrt-custom/state/screen.conf"
 #define TRAFFIC_PATH "/data/openwrt-custom/state/traffic.dat"
 #define BARK_CFG_PATH "/data/openwrt-custom/state/bark.json"
+#define ADB_STATE_PATH "/data/openwrt-custom/state/adb.json"
 #define BS_PID_PATH   "/var/run/luci-speedtest/worker.pid"
 #define BS_RUN_PATH   "/var/run/luci-speedtest/running.json"
 #define BS_EVT_PATH   "/var/run/luci-speedtest/events.ndjson"
@@ -69,6 +70,13 @@ static time_t   g_bk_sec = 0;
 static long     g_bk_nsec = -1;
 static off_t    g_bk_size = -1;
 static int      g_bk_has_cfg = 0;
+static time_t   g_adb_sec = 0;
+static long     g_adb_nsec = -1;
+static off_t    g_adb_size = -1;
+static int      g_adb_usb = 0;
+static int      g_adb_wifi = 0;
+static int      g_adb_port = 5555;
+static int      g_adb_has = 0;
 static int      g_bk_auto_sms = 0;
 static int      g_bk_auto_mc = 0;
 static int      g_saved_wf_mask = 2; /* bit0=2.4G, bit1=5G, bit2=6G; default 5G */
@@ -1572,6 +1580,52 @@ int state_poll(u60_state_t *s, uint32_t now_ms)
                 if (json_get(js, "bark_auto_read_mc", v, sizeof(v))) s->bark_auto_read_mc = !strcmp(v, "true");
             }
         }
+        {
+            struct stat ast;
+            if (stat(ADB_STATE_PATH, &ast) == 0) {
+                if (ast.st_mtim.tv_sec != g_adb_sec || ast.st_mtim.tv_nsec != g_adb_nsec || ast.st_size != g_adb_size) {
+                    char ajs[256];
+                    if (read_file_buf(ADB_STATE_PATH, ajs, sizeof(ajs)) > 2) {
+                        g_adb_usb  = (json_get(ajs, "usb", v, sizeof(v)) && !strcmp(v, "true")) ? 1 : 0;
+                        g_adb_wifi = (json_get(ajs, "wifi", v, sizeof(v)) && !strcmp(v, "true")) ? 1 : 0;
+                        g_adb_port = (int)json_get_int(ajs, "port", 5555);
+                        if (g_adb_port <= 0) g_adb_port = 5555;
+                        g_adb_has  = 1;
+                    }
+                    g_adb_sec  = ast.st_mtim.tv_sec;
+                    g_adb_nsec = ast.st_mtim.tv_nsec;
+                    g_adb_size = ast.st_size;
+                }
+            } else {
+                g_adb_has = 0;
+                g_adb_usb = 0;
+                g_adb_wifi = 0;
+                g_adb_port = 5555;
+            }
+            if (ms_before(now_ms, s->adb_usb_pend_until)) {
+                if (g_adb_has && g_adb_usb == s->adb_usb_pend_val) {
+                    s->adb_usb_pend_until = 0;
+                    s->adb_usb = g_adb_usb;
+                } else {
+                    s->adb_usb = s->adb_usb_pend_val;
+                }
+            } else {
+                s->adb_usb_pend_until = 0;
+                s->adb_usb = g_adb_has ? g_adb_usb : 0;
+            }
+            if (ms_before(now_ms, s->adb_wifi_pend_until)) {
+                if (g_adb_has && g_adb_wifi == s->adb_wifi_pend_val) {
+                    s->adb_wifi_pend_until = 0;
+                    s->adb_wifi = g_adb_wifi;
+                } else {
+                    s->adb_wifi = s->adb_wifi_pend_val;
+                }
+            } else {
+                s->adb_wifi_pend_until = 0;
+                s->adb_wifi = g_adb_has ? g_adb_wifi : 0;
+            }
+            s->adb_port = g_adb_has ? g_adb_port : 5555;
+        }
         if (s->bark_test_pend_until && !ms_before(now_ms, s->bark_test_pend_until))
             s->bark_test_pend_until = 0;
         {
@@ -2550,6 +2604,28 @@ void state_act_nfc_toggle(u60_state_t *s, int enable, uint32_t now_ms)
     s->nfc_pend_until = ms_deadline(now_ms, 4500);
     char cmd[128];
     snprintf(cmd, sizeof(cmd), "/usr/bin/u60-ctl nfc-toggle %d", s->nfc_enabled);
+    run_bg(cmd);
+}
+
+void state_act_adb_usb_toggle(u60_state_t *s, int enable, uint32_t now_ms)
+{
+    if (!s) return;
+    s->adb_usb = enable ? 1 : 0;
+    s->adb_usb_pend_val = s->adb_usb;
+    s->adb_usb_pend_until = ms_deadline(now_ms, 5500);
+    char cmd[128];
+    snprintf(cmd, sizeof(cmd), "/usr/sbin/u60-adb-mgr set-usb %d", s->adb_usb);
+    run_bg(cmd);
+}
+
+void state_act_adb_wifi_toggle(u60_state_t *s, int enable, uint32_t now_ms)
+{
+    if (!s) return;
+    s->adb_wifi = enable ? 1 : 0;
+    s->adb_wifi_pend_val = s->adb_wifi;
+    s->adb_wifi_pend_until = ms_deadline(now_ms, 4500);
+    char cmd[128];
+    snprintf(cmd, sizeof(cmd), "/usr/sbin/u60-adb-mgr set-wifi %d", s->adb_wifi);
     run_bg(cmd);
 }
 

@@ -259,6 +259,7 @@ fi
 "$CC" "${COMMON_CFLAGS[@]}" "$REPO_ROOT/src/u60-sim.c"                         -Wl,--gc-sections -o "$OUT_BIN_DIR/u60-sim"
 "$CC" "${COMMON_CFLAGS[@]}" "$REPO_ROOT/src/u60-smtp-send.c"                   -Wl,--gc-sections -ldl -o "$OUT_BIN_DIR/u60-smtp-send"
 "$CC" "${COMMON_CFLAGS[@]}" -shared -fPIC "$REPO_ROOT/src/u60-ipacm-shim.c"    -Wl,--gc-sections -ldl -lpthread -o "$OUT_BIN_DIR/libu60_ipacm_shim.so"
+"$CC" "${COMMON_CFLAGS[@]}" -shared -fPIC "$REPO_ROOT/src/u60-adb-prop.c"      -Wl,--gc-sections -o "$OUT_BIN_DIR/libu60_adb_prop.so"
 
 # Build built-in eUICC LPA (u60-lpac = lpac 2.3.0 + AF_QIPCRTR UIM APDU + OpenSSL 3 HTTPS)
 LPAC_VER="2.3.0"
@@ -311,7 +312,7 @@ rm -rf "$LPAC_WORK"
 
 for b in unshare u60-slot-a-fastboot-patch u60-reboot-bootloader u60-ipa-ctl u60-nsmount \
          u60-qmi-diag u60-voiced u60-qmi-wwan u60-nas-ctl u60-sim u60-smtp-send \
-         libu60_ipacm_shim.so u60-lpac; do
+         libu60_ipacm_shim.so libu60_adb_prop.so u60-lpac; do
     [ -f "$OUT_BIN_DIR/$b" ] && "$STRIP" "$OUT_BIN_DIR/$b" && chmod 0755 "$OUT_BIN_DIR/$b"
 done
 for b in procd dropbearconvert; do
@@ -389,7 +390,8 @@ verify_aarch64_elf \
     "$OUT_BIN_DIR/u60-nas-ctl" \
     "$OUT_BIN_DIR/u60-sim" \
     "$OUT_BIN_DIR/u60-smtp-send" \
-    "$OUT_BIN_DIR/libu60_ipacm_shim.so" \
+    "$OUT_BIN_DIR/libu60_ipacm_shim.so"
+    "$OUT_BIN_DIR/libu60_adb_prop.so" \
     "$OUT_BIN_DIR/u60-lpac" \
     "$OUT_BIN_DIR/u60-screen-ui" \
     "$OUT_BIN_DIR/u60-bootsplash" \

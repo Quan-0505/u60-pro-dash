@@ -359,6 +359,15 @@ typedef struct {
     uint32_t  bark_test_pend_until;
     uint32_t  bark_opt_pend_until;
 
+    /* Independent USB / Wi-Fi ADB switches */
+    int       adb_usb;
+    int       adb_wifi;
+    int       adb_port;
+    uint32_t  adb_usb_pend_until;
+    int       adb_usb_pend_val;
+    uint32_t  adb_wifi_pend_until;
+    int       adb_wifi_pend_val;
+
     /* 5G VoNR / VoLTE Voice Call & SIP State */
     int       voice_enabled;
     int       voice_ims;
@@ -455,6 +464,8 @@ void state_request_sms_refresh(void);
 void state_act_ip_check(u60_state_t *s, uint32_t now_ms);
 void state_act_latency_check(u60_state_t *s, uint32_t now_ms);
 void state_act_nfc_toggle(u60_state_t *s, int enable, uint32_t now_ms);
+void state_act_adb_usb_toggle(u60_state_t *s, int enable, uint32_t now_ms);
+void state_act_adb_wifi_toggle(u60_state_t *s, int enable, uint32_t now_ms);
 void state_act_traffic_cfg(u60_state_t *s, int quota_gb, int reset_day, int warn_pct, int reset_used, uint32_t now_ms);
 int  state_act_speedtest_select(u60_state_t *s, int idx, uint32_t now_ms);
 int  state_act_speedtest_mode(u60_state_t *s, int mode_idx, uint32_t now_ms);
