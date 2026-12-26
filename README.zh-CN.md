@@ -25,30 +25,30 @@
 
 ## 管理后台预览
 
-### 桌面端管理后台 (`http://mwrt.me`)
+### 桌面端管理后台（Vantage 新主题）
 
 <p align="center">
-  <img src="./docs/images/pc-overview.png" width="100%" alt="Mwrt 桌面端管理后台 — 晨曦轻拟物玻璃概览" />
+  <img src="./docs/images/pc-overview.png" width="100%" alt="U60 Pro 桌面端管理后台 — Vantage 浅色仪表盘概览" />
 </p>
 <p align="center">
-  <img src="./docs/images/pc-modem-night.png" width="100%" alt="Mwrt 桌面端管理后台 — 夜幕暗色 5G 基带状态总览" />
+  <img src="./docs/images/pc-modem-night.png" width="100%" alt="U60 Pro 桌面端管理后台 — Vantage 深色 5G 基带状态总览" />
 </p>
 
-### 手机端触屏控制台 (`http://mwrt.me/u60/`)
+### 手机端响应式控制台（Vantage 新主题）
 
 <table>
   <tr>
     <td width="33.3%" align="center">
-      <img src="./docs/images/mobile-home.png" width="100%" alt="手机端概览 — 5G-A 三载波与 IPA 硬件卸载" /><br />
-      <sub><b>概览 · 5G-A 三载波与 IPA 硬件直通</b></sub>
+      <img src="./docs/images/mobile-home.png" width="100%" alt="手机端 Vantage 仪表盘概览" /><br />
+      <sub><b>仪表盘 · 实时拓扑与状态总览</b></sub>
     </td>
     <td width="33.3%" align="center">
       <img src="./docs/images/mobile-signaling.png" width="100%" alt="手机端 3GPP RRC/NAS 实时信令解码" /><br />
       <sub><b>3GPP 空口 RRC / NAS 实时信令</b></sub>
     </td>
     <td width="33.3%" align="center">
-      <img src="./docs/images/mobile-wifi7-night.png" width="100%" alt="手机端 Wi-Fi 7 320 MHz 与夜幕暗色主题" /><br />
-      <sub><b>Wi-Fi 7 · 6 GHz 320 MHz 与 MLO</b></sub>
+      <img src="./docs/images/mobile-wifi7-night.png" width="100%" alt="手机端 Wi-Fi 7 Vantage 深色主题" /><br />
+      <sub><b>Wi-Fi 7 · 深色主题无线配置</b></sub>
     </td>
   </tr>
 </table>
