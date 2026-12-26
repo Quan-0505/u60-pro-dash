@@ -2,8 +2,11 @@
 set -euo pipefail
 
 # Build DaedNext v3.3.0 WebUI + Rust daed-arm64 static-pie binary + overlay bundle for U60 Pro.
+# Aligned with Quan-0505/rust-daed@d9512df3a05390d3d65d0058ce77b714011fab79.
 # Run on a Linux build host (x86_64 or aarch64) with Rust (rustup), Node.js/pnpm, curl,
 # tar and aarch64 cross-compilers (gcc-aarch64-linux-gnu g++-aarch64-linux-gnu).
+
+RUST_DAED_COMMIT="d9512df3a05390d3d65d0058ce77b714011fab79"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$ROOT/release}"
@@ -38,6 +41,25 @@ python3 -c 'import json,pathlib,sys; p=pathlib.Path(sys.argv[1]); d=json.loads(p
   "$WORK/ui/apps/web/package.json" "$version"
 pnpm --dir "$WORK/ui" build --filter daed
 cp -a "$WORK/ui/apps/web/dist/." "$OUT/stage/web/"
+cp -f "$ROOT/overlay/usr/share/daed/web/embed-luci.css" "$OUT/stage/web/embed-luci.css"
+cp -f "$ROOT/overlay/usr/share/daed/web/embed-luci.js" "$OUT/stage/web/embed-luci.js"
+python3 - "$OUT/stage/web/index.html" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+html = p.read_text(encoding="utf-8")
+if "embed-luci.css" not in html:
+    snippet = (
+        '    <script>(function(){var s=location.search||"",h=location.hash||"";'
+        'if(/[?&]embed=1(?:&|$)/.test(s)||/[?&]embed=1(?:&|$)/.test(h))'
+        '{document.documentElement.classList.add("openwrt-luci-embed","u60-luci-embed");}})();</script>\n'
+        '    <link rel="stylesheet" href="./embed-luci.css">\n'
+        '    <script defer src="./embed-luci.js"></script>\n'
+    )
+    if "</head>" not in html:
+        raise SystemExit("index.html missing </head>")
+    html = html.replace("</head>", snippet + "</head>", 1)
+    p.write_text(html, encoding="utf-8")
+PY
 
 echo "==> Cross-compiling static-pie daed-arm64..."
 cd "$WORK/ui/DaeNext"

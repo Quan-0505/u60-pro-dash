@@ -11,6 +11,7 @@
 # Optional flags:
 #   --bins-only          Skip OpenWrt base rootfs build (reuse existing $OPENWRT_DIR)
 #   --skip-kernel        Skip Linux 7.3.9 kernel build (reuse existing mwrt-7.3.9-boot.img)
+#   --no-daednext        Skip built-in DaedNext v3.3.0 integration (default: U60_INCLUDE_DAEDNEXT=1)
 #   --base-url <URL>     Embed optional local LAN HTTP server URL into release/u60-install.sh
 # ==============================================================================
 set -euo pipefail
@@ -31,6 +32,12 @@ KDIR="$REPO_ROOT/kernel-7.3.9"
 OPENWRT_TAG="${OPENWRT_TAG:-v25.12.7}"
 FT_VER="2.13.3"
 JOBS="${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
+U60_INCLUDE_DAEDNEXT="${U60_INCLUDE_DAEDNEXT:-1}"
+DAEDNEXT_VERSION="${DAEDNEXT_VERSION:-v3.3.0}"
+DAEDNEXT_APK_NAME="rust-daed-u60pro-v2.apk"
+DAEDNEXT_APK_URL="${DAEDNEXT_APK_URL:-https://github.com/Quan-0505/rust-daed/releases/download/${DAEDNEXT_VERSION}/${DAEDNEXT_APK_NAME}}"
+DAEDNEXT_APK_SHA256="26284b7f656fadc8d76655b526f8cf44bc2b48f8c5cd8344ccf9a4f802df37e0"
+DAEDNEXT_STAGE_DIR="$OUT_BUILD_DIR/daednext-stage"
 
 BINS_ONLY=0
 SKIP_KERNEL=0
@@ -42,6 +49,7 @@ while [ "$#" -gt 0 ]; do
         --download-only) DOWNLOAD_ONLY=1; shift ;;
         --bins-only)     BINS_ONLY=1; shift ;;
         --skip-kernel)   SKIP_KERNEL=1; shift ;;
+        --no-daednext)   U60_INCLUDE_DAEDNEXT=0; shift ;;
         --base-url)
             [ "$#" -ge 2 ] || { echo "--base-url requires a URL argument" >&2; exit 1; }
             BASE_URL="$2"
@@ -115,7 +123,110 @@ if [ "$DOWNLOAD_ONLY" = "1" ] || [ ! -f "$FT_DIR/lib/libfreetype.a" ]; then
     echo "==> Preflight: verifying FreeType source archive"
     download_freetype
 fi
+
+DAEDNEXT_APK="$DL_DIR/$DAEDNEXT_APK_NAME"
+
+verify_daednext_apk() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        printf '%s  %s\n' "$DAEDNEXT_APK_SHA256" "$1" | sha256sum -c - >/dev/null 2>&1
+    else
+        printf '%s  %s\n' "$DAEDNEXT_APK_SHA256" "$1" | shasum -a 256 -c - >/dev/null 2>&1
+    fi
+}
+
+download_daednext() (
+    set -e
+    if [ -f "$DAEDNEXT_APK" ] && verify_daednext_apk "$DAEDNEXT_APK"; then
+        echo "==> DaedNext APK cache verified ($DAEDNEXT_APK)"
+        exit 0
+    fi
+    rm -f "$DAEDNEXT_APK"
+    tmp="$(mktemp "$DAEDNEXT_APK.part.XXXXXX")"
+    trap 'rm -f "$tmp"' EXIT
+    echo "==> Downloading DaedNext $DAEDNEXT_VERSION APK from $DAEDNEXT_APK_URL"
+    if curl --fail --location --show-error --silent --proto '=https' --proto-redir '=https' \
+        --connect-timeout 15 --max-time 300 --retry 3 --retry-delay 2 --retry-all-errors \
+        -o "$tmp" "$DAEDNEXT_APK_URL" && verify_daednext_apk "$tmp"; then
+        mv -f "$tmp" "$DAEDNEXT_APK"
+        exit 0
+    fi
+    echo "ERROR: DaedNext APK download or SHA256 verification failed: $DAEDNEXT_APK_URL" >&2
+    exit 1
+)
+
+stage_daednext() {
+    download_daednext
+    echo "==> Staging built-in DaedNext $DAEDNEXT_VERSION into $DAEDNEXT_STAGE_DIR..."
+    rm -rf "$DAEDNEXT_STAGE_DIR"
+    mkdir -p "$DAEDNEXT_STAGE_DIR"
+    python3 - "$DAEDNEXT_APK" "$DAEDNEXT_STAGE_DIR" <<'PY'
+import pathlib, re, tarfile, sys
+
+apk_path = pathlib.Path(sys.argv[1])
+stage = pathlib.Path(sys.argv[2])
+required = {
+    "usr/bin/daed",
+    "usr/share/daed/geoip.dat",
+    "usr/share/daed/geosite.dat",
+    "usr/share/daed/web/index.html",
+    "usr/share/daed/web/embed-luci.css",
+    "usr/share/daed/web/embed-luci.js",
+}
+extracted = set()
+# APK v2 archives concatenate multiple gzip tar streams with zero padding.
+with tarfile.open(apk_path, mode="r:gz", ignore_zeros=True) as tf:
+    for m in tf:
+        rel = m.name.removeprefix("./").strip("/")
+        if not rel or m.isdir():
+            continue
+        if rel not in required and not rel.startswith("usr/share/daed/web/"):
+            continue
+        parts = pathlib.PurePosixPath(rel).parts
+        if ".." in parts or not m.isfile():
+            raise SystemExit(f"ERROR: Unexpected archive member in DaedNext APK: {rel}")
+        if rel.endswith((".db", ".sqlite", ".sqlite3", ".db-wal", ".db-shm")):
+            raise SystemExit(f"ERROR: Forbidden database file in DaedNext APK: {rel}")
+        data = tf.extractfile(m).read()
+        if not data:
+            raise SystemExit(f"ERROR: Empty payload member in DaedNext APK: {rel}")
+        dst = stage / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(data)
+        dst.chmod(0o755 if rel == "usr/bin/daed" else 0o644)
+        extracted.add(rel)
+
+missing = sorted(required - extracted)
+if missing:
+    raise SystemExit(f"ERROR: DaedNext APK missing required payload files: {missing}")
+
+index_html = (stage / "usr/share/daed/web/index.html").read_text(encoding="utf-8")
+if "embed-luci.css" not in index_html or "embed-luci.js" not in index_html:
+    raise SystemExit("ERROR: DaedNext web/index.html missing embed-luci.css or embed-luci.js")
+if re.search(r"embed-luci\.(?:css|js)\?v=", index_html):
+    raise SystemExit("ERROR: DaedNext web/index.html must not append ?v= query parameters to embed-luci assets")
+PY
+    cp -a "$REPO_ROOT/daednext/overlay/." "$DAEDNEXT_STAGE_DIR/"
+    chmod 0755 "$DAEDNEXT_STAGE_DIR/etc/init.d/daed" \
+        "$DAEDNEXT_STAGE_DIR/usr/libexec/u60-switch-proxy" \
+        "$DAEDNEXT_STAGE_DIR/usr/bin/daed"
+    chmod 0640 "$DAEDNEXT_STAGE_DIR/usr/share/daed/u60pro-example.dae"
+    # Guarantee lossless factory defaults: never ship daed.db, /etc/daed, or auto-start rc.d symlinks
+    find "$DAEDNEXT_STAGE_DIR" -type f \( -name '*.db' -o -name '*.sqlite' -o -name '*.sqlite3' -o -name '*.db-wal' -o -name '*.db-shm' \) -delete
+    rm -rf "$DAEDNEXT_STAGE_DIR/etc/daed" "$DAEDNEXT_STAGE_DIR/etc/rc.d"
+    [ ! -e "$DAEDNEXT_STAGE_DIR/etc/daed" ] || { echo "ERROR: daednext-stage must not contain etc/daed" >&2; exit 1; }
+    [ ! -e "$DAEDNEXT_STAGE_DIR/etc/config/luci" ] || { echo "ERROR: daednext-stage must not override etc/config/luci" >&2; exit 1; }
+    if [ -n "$(find "$DAEDNEXT_STAGE_DIR" \( -name '*.db' -o -name '*.sqlite*' -o -name 'S*daed' -o -name 'K*daed' \) -print -quit)" ]; then
+        echo "ERROR: Forbidden state or autostart file found in $DAEDNEXT_STAGE_DIR" >&2
+        exit 1
+    fi
+    verify_aarch64_elf "$DAEDNEXT_STAGE_DIR/usr/bin/daed"
+}
+
 if [ "$DOWNLOAD_ONLY" = "1" ]; then
+    if [ "$U60_INCLUDE_DAEDNEXT" = "1" ]; then
+        echo "==> Preflight: verifying DaedNext $DAEDNEXT_VERSION APK"
+        download_daednext
+    fi
     exit 0
 fi
 
@@ -390,7 +501,7 @@ verify_aarch64_elf \
     "$OUT_BIN_DIR/u60-nas-ctl" \
     "$OUT_BIN_DIR/u60-sim" \
     "$OUT_BIN_DIR/u60-smtp-send" \
-    "$OUT_BIN_DIR/libu60_ipacm_shim.so"
+    "$OUT_BIN_DIR/libu60_ipacm_shim.so" \
     "$OUT_BIN_DIR/libu60_adb_prop.so" \
     "$OUT_BIN_DIR/u60-lpac" \
     "$OUT_BIN_DIR/u60-screen-ui" \
@@ -467,6 +578,14 @@ fi
 # ------------------------------------------------------------------------------
 # Step 6: Package Distributable Stock-OS Dual-Slot Installer Bundle in release/
 # ------------------------------------------------------------------------------
+PACKAGE_EXTRA_ARGS=()
+if [ "$U60_INCLUDE_DAEDNEXT" = "1" ]; then
+    stage_daednext
+    PACKAGE_EXTRA_ARGS+=(--daednext-dir "$DAEDNEXT_STAGE_DIR")
+else
+    PACKAGE_EXTRA_ARGS+=(--daednext-dir "")
+fi
+
 echo "==> [6/6] Packaging Dual-Slot Stock-OS installer bundle..."
-python3 "$REPO_ROOT/scripts/package-mwrt-installer.py" --base-url "$BASE_URL"
+python3 "$REPO_ROOT/scripts/package-mwrt-installer.py" --base-url "$BASE_URL" "${PACKAGE_EXTRA_ARGS[@]}"
 echo "==> Self-compilation complete! Flashable outputs are in $REPO_ROOT/release/"

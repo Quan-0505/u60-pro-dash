@@ -536,6 +536,7 @@ if [ "$IS_UPGRADE" = "1" ]; then
 		etc/config/system \
 		etc/config/dropbear \
 		etc/config/uhttpd \
+		etc/config/daed \
 		etc/crontabs/root \
 		etc/shadow \
 		etc/sysupgrade.conf; do
@@ -558,6 +559,13 @@ if [ "$IS_UPGRADE" = "1" ]; then
 	if [ -d "$OV_OLD_UPPER/etc/tailscale" ]; then
 		mkdir -p "$NEW_ROOT/etc/tailscale"
 		cp -af "$OV_OLD_UPPER/etc/tailscale/." "$NEW_ROOT/etc/tailscale/" 2>/dev/null || :
+	fi
+	if [ -d "$OV_OLD_UPPER/etc/daed" ]; then
+		mkdir -p "$NEW_ROOT/etc/daed"
+		cp -af "$OV_OLD_UPPER/etc/daed/." "$NEW_ROOT/etc/daed/" 2>/dev/null || :
+	elif [ -d "$OLD_ROOT/etc/daed" ]; then
+		mkdir -p "$NEW_ROOT/etc/daed"
+		cp -af "$OLD_ROOT/etc/daed/." "$NEW_ROOT/etc/daed/" 2>/dev/null || :
 	fi
 	SSID_SHOW="$(chroot "$NEW_ROOT" /sbin/uci -q get u60_wifi.radio_5g.ssid 2>/dev/null || echo 已保留原有配置)"
 	ok "已无损继承现有配置、密码与 SSH 主机密钥。"

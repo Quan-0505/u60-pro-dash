@@ -1,8 +1,11 @@
 #!/bin/sh
 set -eu
 
-# Deploy or uninstall DaedNext (Rust daed) on U60 Pro (MU5250, OpenWrt 25.12 ARM64).
+# Deploy or uninstall DaedNext (Rust daed v3.3.0) on U60 Pro (MU5250, OpenWrt 25.12 ARM64).
+# Aligned with Quan-0505/rust-daed@d9512df3a05390d3d65d0058ce77b714011fab79.
 # Safe to run directly on U60 Pro with BusyBox ash.
+
+RUST_DAED_COMMIT="d9512df3a05390d3d65d0058ce77b714011fab79"
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 BUNDLE=""
@@ -25,7 +28,7 @@ usage() {
   cat <<'EOF'
 Usage:
   sh install-u60pro.sh --bundle <daednext-u60pro-*-bundle.tar.gz> [--enable-dnsmasq]
-  sh install-u60pro.sh --apk <rust-daed-u60pro.apk> [--enable-dnsmasq]
+  sh install-u60pro.sh --apk <rust-daed-u60pro-v2.apk> [--enable-dnsmasq]
   sh install-u60pro.sh --bin <daed-arm64> --web <web.tar.gz> [--skip-geodata] [--enable-dnsmasq]
   sh install-u60pro.sh --uninstall
 
@@ -101,7 +104,11 @@ if [ -n "$BUNDLE" ]; then
 elif [ -n "$APK" ]; then
   [ -f "$APK" ] || { echo "APK not found: $APK" >&2; exit 1; }
   echo "==> Extracting APK $APK..."
-  tar -xzf "$APK" -C "$TMP_DIR"
+  if command -v apk >/dev/null 2>&1 && apk extract --help >/dev/null 2>&1; then
+    apk extract --allow-untrusted --destination "$TMP_DIR" "$APK"
+  else
+    tar -xzf "$APK" -C "$TMP_DIR"
+  fi
   BIN="$TMP_DIR/usr/bin/daed"
   WEB_DIR="$TMP_DIR/usr/share/daed/web"
   GEO_DIR="$TMP_DIR/usr/share/daed"
@@ -171,19 +178,27 @@ if [ -d "$OVERLAY_DIR" ]; then
   chmod 640 /usr/share/daed/u60pro-example.dae
 fi
 
-if [ -f /usr/share/daed/web/index.html ] && ! grep -q 'embed-luci.css' /usr/share/daed/web/index.html; then
-  echo "==> Injecting LuCI inline embed loader into /usr/share/daed/web/index.html..."
-  awk '
-    /<\/head>/ && !done {
-      print "    <script>(function(){var s=location.search||'''''',h=location.hash||'''''';if(/[?&]embed=1(?:&|$)/.test(s)||/[?&]embed=1(?:&|$)/.test(h)){document.documentElement.classList.add('''u60-luci-embed''');}})();</script>"
-      print "    <link rel=\"stylesheet\" href=\"./embed-luci.css?v=1\">"
-      print "    <script defer src=\"./embed-luci.js?v=1\"></script>"
-      done=1
-    }
-    { print }
-  ' /usr/share/daed/web/index.html > /usr/share/daed/web/index.html.new
-  chmod 644 /usr/share/daed/web/index.html.new
-  mv -f /usr/share/daed/web/index.html.new /usr/share/daed/web/index.html
+if [ -f /usr/share/daed/web/index.html ]; then
+  if grep -q 'embed-luci\.css?v=' /usr/share/daed/web/index.html || grep -q 'embed-luci\.js?v=' /usr/share/daed/web/index.html; then
+    sed -i \
+      -e 's|\./embed-luci\.css?v=[^"]*|\./embed-luci.css|g' \
+      -e 's|\./embed-luci\.js?v=[^"]*|\./embed-luci.js|g' \
+      /usr/share/daed/web/index.html
+  fi
+  if ! grep -q 'embed-luci.css' /usr/share/daed/web/index.html; then
+    echo "==> Injecting LuCI inline embed loader into /usr/share/daed/web/index.html..."
+    awk '
+      !done && (pos = index($0, "</head>")) > 0 {
+        snippet = "    <script>(function(){var s=location.search||\"\",h=location.hash||\"\";if(/[?&]embed=1(?:&|$)/.test(s)||/[?&]embed=1(?:&|$)/.test(h)){document.documentElement.classList.add(\"openwrt-luci-embed\",\"u60-luci-embed\");}})();</script>\n    <link rel=\"stylesheet\" href=\"./embed-luci.css\">\n    <script defer src=\"./embed-luci.js\"></script>\n"
+        print substr($0, 1, pos - 1) snippet substr($0, pos)
+        done=1
+        next
+      }
+      { print }
+    ' /usr/share/daed/web/index.html > /usr/share/daed/web/index.html.new
+    chmod 644 /usr/share/daed/web/index.html.new
+    mv -f /usr/share/daed/web/index.html.new /usr/share/daed/web/index.html
+  fi
 fi
 
 echo "==> Validating template and starting daed..."

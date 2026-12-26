@@ -86,9 +86,11 @@ def main() -> None:
     default_base_tar = ROOT / "build" / "mwrt-base-rootfs.tar.gz"
     if not default_base_tar.is_file():
         default_base_tar = ROOT / "build" / "openwrt-25.12.7-stage5-raw-rootfs.tar.gz"
+    default_daednext_dir = ROOT / "build" / "daednext-stage"
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-rootfs", default=str(default_base_tar))
     ap.add_argument("--boot-img", default=str(KERNEL_DIR / "mwrt-7.3.9-boot.img"))
+    ap.add_argument("--daednext-dir", default=None, help="Optional staged DaedNext overlay dir (default: build/daednext-stage if present; pass empty string to skip)")
     ap.add_argument("--out-dir", default=str(ROOT / "release"))
     ap.add_argument("--base-url", default="")
     ap.add_argument("--version", default="7.3.9-25.12.7")
@@ -107,6 +109,43 @@ def main() -> None:
             sp = rp / nm
             rel = sp.relative_to(OVERLAY_DIR).as_posix()
             overlay_rels[rel] = sp
+
+    daednext_rels = {}
+    daednext_dir = None
+    if args.daednext_dir is None:
+        if default_daednext_dir.is_dir():
+            daednext_dir = default_daednext_dir
+    elif args.daednext_dir.strip():
+        daednext_dir = pathlib.Path(args.daednext_dir)
+        if not daednext_dir.is_dir():
+            raise FileNotFoundError(f"Missing --daednext-dir directory: {daednext_dir}")
+
+    if daednext_dir is not None:
+        forbidden_suffixes = (".db", ".sqlite", ".sqlite3", ".db-wal", ".db-shm")
+        for r, dnames, fnames in os.walk(daednext_dir, followlinks=False):
+            rp = pathlib.Path(r)
+            kept_dnames = []
+            for dnm in dnames:
+                sp = rp / dnm
+                rel = sp.relative_to(daednext_dir).as_posix()
+                if rel == "etc/daed" or rel.startswith("etc/daed/") or rel == "etc/rc.d" or rel.startswith("etc/rc.d/"):
+                    continue
+                kept_dnames.append(dnm)
+                daednext_rels[rel] = sp
+            dnames[:] = kept_dnames
+            for fnm in fnames:
+                sp = rp / fnm
+                rel = sp.relative_to(daednext_dir).as_posix()
+                if rel.lower().endswith(forbidden_suffixes):
+                    continue
+                if rel == "etc/daed" or rel.startswith("etc/daed/"):
+                    continue
+                if rel.startswith("etc/rc.d/") and "daed" in fnm:
+                    continue
+                if rel == "etc/config/luci":
+                    raise ValueError("daednext-dir must not override etc/config/luci")
+                daednext_rels[rel] = sp
+        print(f"[INFO] Merging DaedNext stage from {daednext_dir} ({len(daednext_rels)} entries)")
 
     emitted = set()
 
@@ -132,7 +171,7 @@ def main() -> None:
                         rel = m.name.removeprefix("./").strip("/")
                         if not rel:
                             continue
-                        if rel in overlay_rels or rel in CUSTOM_BIN_MAP or (rel in OPTIONAL_BIN_MAP and OPTIONAL_BIN_MAP[rel].is_file()):
+                        if rel in overlay_rels or rel in daednext_rels or rel in CUSTOM_BIN_MAP or (rel in OPTIONAL_BIN_MAP and OPTIONAL_BIN_MAP[rel].is_file()):
                             continue
                         arc = f"rootfs/{rel}"
                         if arc in emitted:
@@ -186,6 +225,37 @@ def main() -> None:
                         if rel == "etc/shadow":
                             mode = 0o600
                         add_bytes(tf, arc, sp.read_bytes(), mode)
+                    emitted.add(arc)
+
+                # 2.5 Built-in DaedNext stage (never contains daed.db, etc/daed, or auto-start links)
+                for rel in sorted(daednext_rels):
+                    sp = daednext_rels[rel]
+                    arc = f"rootfs/{rel}"
+                    if arc in emitted:
+                        continue
+                    ensure_parents(tf, arc)
+                    if sp.is_symlink():
+                        ti = tarfile.TarInfo(name=arc)
+                        ti.type = tarfile.SYMTYPE
+                        ti.linkname = os.readlink(sp)
+                        ti.mode = 0o777
+                        ti.mtime = 1766000000
+                        tf.addfile(ti)
+                    elif sp.is_dir():
+                        add_dir(tf, arc, 0o755)
+                    elif sp.is_file():
+                        data = sp.read_bytes()
+                        if rel == "usr/bin/daed":
+                            verify_aarch64_elf_bytes(str(sp), data)
+                            mode = 0o755
+                        elif rel == "usr/share/daed/u60pro-example.dae":
+                            mode = 0o640
+                        elif rel in ("etc/init.d/daed", "usr/libexec/u60-switch-proxy"):
+                            mode = 0o755
+                        else:
+                            st_mode = stat.S_IMODE(sp.stat().st_mode)
+                            mode = 0o755 if (st_mode & 0o111) else 0o644
+                        add_bytes(tf, arc, data, mode)
                     emitted.add(arc)
 
                 # 3. Custom compiled ARM64 C daemons

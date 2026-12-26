@@ -3,10 +3,39 @@ START=90
 STOP=10
 USE_PROCD=1
 
+is_daed_boot_allowed() {
+  local enabled
+  enabled="$(uci -q get daed.main.enabled 2>/dev/null || true)"
+  if [ "$enabled" = "0" ]; then
+    return 1
+  fi
+  if [ "$enabled" = "1" ] || [ -s /etc/daed/daed.db ]; then
+    return 0
+  fi
+  for _cfg in /etc/daed/*.dae; do
+    [ -s "$_cfg" ] && return 0
+  done
+  return 1
+}
+
+boot() {
+  is_daed_boot_allowed || return 0
+  start
+}
+
 start_service() {
+  local enabled listen
+  enabled="$(uci -q get daed.main.enabled 2>/dev/null || true)"
+  [ "$enabled" = "0" ] && return 0
+
+  listen="$(uci -q get daed.main.listen 2>/dev/null || true)"
   mkdir -p /etc/daed /tmp/log/daed
   procd_open_instance
-  procd_set_param command /usr/bin/daed run -c /etc/daed/ --state /etc/daed/daed.db
+  if [ -n "$listen" ]; then
+    procd_set_param command /usr/bin/daed run -c /etc/daed/ --state /etc/daed/daed.db --listen "$listen"
+  else
+    procd_set_param command /usr/bin/daed run -c /etc/daed/ --state /etc/daed/daed.db
+  fi
   procd_set_param env DAED_DISABLE_THP=1 DAED_PRODUCT_LOG_DIR=/tmp/log/daed
   procd_set_param respawn 120 5 8
   procd_set_param term_timeout 15

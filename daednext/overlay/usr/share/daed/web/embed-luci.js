@@ -1,5 +1,6 @@
 (function () {
-  if (!document.documentElement.classList.contains('u60-luci-embed')) return;
+  var root = document.documentElement;
+  if (!root.classList.contains('openwrt-luci-embed') && !root.classList.contains('u60-luci-embed')) return;
 
   function buildBrand() {
     var btn = document.createElement('button');
@@ -121,5 +122,5 @@
   }
 
   var obs = new MutationObserver(schedule);
-  obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  obs.observe(root, { childList: true, subtree: true, characterData: true });
 })();
