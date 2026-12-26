@@ -1,0 +1,29 @@
+{
+  "version": "3.3.0",
+  "ui": {
+    "repository": "https://github.com/ksong008/DaedNext.git",
+    "revision": "4364e351d4550e3989b26efeeea08831e4f4e48a"
+  },
+  "core": {
+    "repository": "https://github.com/ksong008/DaeNext.git",
+    "revision": "2efc63b9de27810aaa01a5902cfcf1b43bd88beb"
+  },
+  "release_profile": {
+    "lto": false,
+    "codegen_units": 1,
+    "static_crt": true
+  },
+  "cpu_targets": [
+    "x86-64-v2",
+    "x86-64-v3",
+    "generic-aarch64"
+  ],
+  "sticky_patch_sha256": "744f772d0170fac4f81b89c1962863f2dd35cab6d3870a0678869e95dfb5e461",
+  "sipa_rawip_patch_sha256": "fadb7c1b0f436b3a2794012a128d6743e15d704dba0945a5b2fade6388410462",
+  "bpf_lpm_patch_sha256": "168a2f6b811ab73e3b800ff3317e4ab126b5feaaed97cb427f2adab5a4748eb0",
+  "direct_tcp_traffic_patch_sha256": "7bdbd53d8a9489e789bd5275928bd5b3bab5411537369ef49727357deace981d",
+  "kdae_sniffing_patch_sha256": "f07709c73ea77b019d2928c42b2460078efa2b9c5ffda5e9f9f81fa6500099e2",
+  "kdae_dns_tc_retry_patch_sha256": "f6ca0967d0d4b5587871773effb4ec92b8d50d04486503b1da07621a7e15d19d",
+  "kdae_routing_param_patch_sha256": "2f22cfa5426cd0166e1157e510c8f9faf69dce6acfd8913f1f4f70afc1be5d0d",
+  "kdae_disable_thp_patch_sha256": "943ea31b8914a6c251ca520f1035411242293dd7b10ac70ab5b7c45fe8167d29"
+}

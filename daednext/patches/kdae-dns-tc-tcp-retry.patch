@@ -1,0 +1,98 @@
+diff --git a/crates/dae-resident-dns/src/runtime/transport/plain.rs b/crates/dae-resident-dns/src/runtime/transport/plain.rs
+index d69bb26..68cb339 100644
+--- a/crates/dae-resident-dns/src/runtime/transport/plain.rs
++++ b/crates/dae-resident-dns/src/runtime/transport/plain.rs
+@@ -5,7 +5,9 @@ use super::route::{
+     refresh_dns_upstream_targets, resolved_upstream_targets, select_dns_upstream_targets,
+ };
+ use super::udp_multiplex::ResidentDnsUdpMultiplexHandle;
+-use super::wire::{forward_dns_framed_stream_async, open_dns_tcp_stream_async};
++use super::wire::{
++    dns_response_truncated, forward_dns_framed_stream_async, open_dns_tcp_stream_async,
++};
+ #[cfg(feature = "test-support")]
+ use std::os::fd::AsRawFd;
+ 
+@@ -44,8 +46,38 @@ pub async fn forward_dns_udp_upstream_async(
+             .await
+         },
+         |target| async move {
+-            forward_dns_udp_to_routed_target_async(upstream, target, payload, forwarders, context)
+-                .await
++            let udp_reply = forward_dns_udp_to_routed_target_async(
++                upstream,
++                target.clone(),
++                payload,
++                forwarders,
++                context,
++            )
++            .await?;
++            if dns_response_truncated(&udp_reply)
++                && dae_dns::validate_dns_packet_response_for_request(
++                    payload,
++                    Some(&udp_reply),
++                    true,
++                )
++                .is_ok()
++            {
++                response_routing::record_truncation(plan);
++                if time::Instant::now() < context.deadline()
++                    && let Ok(tcp_reply) = forward_dns_tcp_to_routed_target_async(
++                        upstream,
++                        target,
++                        payload,
++                        forwarders,
++                        context,
++                    )
++                    .await
++                    && !dns_response_truncated(&tcp_reply)
++                {
++                    return Ok(tcp_reply);
++                }
++            }
++            Ok(udp_reply)
+         },
+     )
+     .await
+diff --git a/crates/dae-dns/src/message/packet_view.rs b/crates/dae-dns/src/message/packet_view.rs
+index efd7652..118ebe3 100644
+--- a/crates/dae-dns/src/message/packet_view.rs
++++ b/crates/dae-dns/src/message/packet_view.rs
+@@ -159,6 +159,11 @@ pub fn validate_dns_packet_response_for_request_fast(
+         return Ok(());
+     }
+     if resp.question_count == 0 {
++        // RFC 7766 / kdae: accept a truncated (TC=1) UDP response without a question
++        // section so the caller can upgrade the exchange to TCP.
++        if u16::from_be_bytes([resp.packet[2], resp.packet[3]]) & crate::DNS_FLAG_TRUNCATED != 0 {
++            return Ok(());
++        }
+         return Err(DnsValidationError::MissingQuestion);
+     }
+     if resp.question_count != req.question_count {
+@@ -312,3 +317,25 @@ fn packet_validation_error_to_dns_error(
+ #[cfg(test)]
+ #[path = "../../tests/unit/message/packet_view.rs"]
+ mod tests;
++
++#[cfg(test)]
++mod kdae_questionless_tc_tests {
++    use super::*;
++
++    #[test]
++    fn allows_questionless_truncated_response_with_matching_id() {
++        let req = [
++            0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++            0x01, b'a', 0x03, b'c', b'o', b'm', 0x00, 0x00, 0x01, 0x00, 0x01,
++        ];
++        let tc_resp = [
++            0x12, 0x34, 0x82, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++        ];
++        assert!(validate_dns_packet_response_for_request(&req, Some(&tc_resp), true).is_ok());
++
++        let non_tc_resp = [
++            0x12, 0x34, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++        ];
++        assert!(validate_dns_packet_response_for_request(&req, Some(&non_tc_resp), true).is_err());
++    }
++}

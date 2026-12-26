@@ -1,0 +1,128 @@
+diff --git a/crates/dae-resident-dataplane/src/host_routing_plan/compile.rs b/crates/dae-resident-dataplane/src/host_routing_plan/compile.rs
+index 42b498e..052cd06 100644
+--- a/crates/dae-resident-dataplane/src/host_routing_plan/compile.rs
++++ b/crates/dae-resident-dataplane/src/host_routing_plan/compile.rs
+@@ -64,10 +64,18 @@ fn add_function_match_sets(
+         }
+         "ip" | "sip" | "mac" => {
+             let prefixes = match function.name.as_str() {
+-                "mac" => values
+-                    .iter()
+-                    .map(|value| parse_mac_prefix(value))
+-                    .collect::<Result<Vec<_>, _>>()?,
++                "mac" => {
++                    if !param_key.is_empty() {
++                        return Err(format!(
++                            "unsupported parameter key \"{param_key}\" for mac(); pass bare MAC values"
++                        )
++                        .into());
++                    }
++                    values
++                        .iter()
++                        .map(|value| parse_mac_prefix(value))
++                        .collect::<Result<Vec<_>, _>>()?
++                }
+                 _ => parse_ip_prefix_group(param_key, &values)?,
+             };
+             let mut prefixes = prefixes;
+@@ -94,6 +102,12 @@ fn add_function_match_sets(
+             Ok(())
+         }
+         "port" | "sport" => {
++            if !param_key.is_empty() {
++                return Err(format!(
++                    "unsupported parameter key \"{param_key}\" for port()/sport(); pass bare values"
++                )
++                .into());
++            }
+             let ranges = values
+                 .iter()
+                 .map(|value| parse_port_range(value))
+@@ -118,6 +132,12 @@ fn add_function_match_sets(
+             Ok(())
+         }
+         "l4proto" => {
++            if !param_key.is_empty() {
++                return Err(format!(
++                    "unsupported parameter key \"{param_key}\" for l4proto(); pass bare values"
++                )
++                .into());
++            }
+             let mut raw = [0_u8; 16];
+             raw[0] = parse_l4_proto(&values)?;
+             plan.matches.push(match_set(
+@@ -130,6 +150,12 @@ fn add_function_match_sets(
+             Ok(())
+         }
+         "ipversion" => {
++            if !param_key.is_empty() {
++                return Err(format!(
++                    "unsupported parameter key \"{param_key}\" for ipversion(); pass bare values"
++                )
++                .into());
++            }
+             let mut raw = [0_u8; 16];
+             raw[0] = parse_ip_version(&values)?;
+             plan.matches.push(match_set(
+@@ -142,6 +168,12 @@ fn add_function_match_sets(
+             Ok(())
+         }
+         "pname" => {
++            if !param_key.is_empty() {
++                return Err(format!(
++                    "unsupported parameter key \"{param_key}\" for pname(); pass bare values"
++                )
++                .into());
++            }
+             for (index, value) in values.iter().enumerate() {
+                 let outbound = if index == values.len() - 1 {
+                     outbound.clone()
+@@ -163,6 +195,12 @@ fn add_function_match_sets(
+             Ok(())
+         }
+         "dscp" => {
++            if !param_key.is_empty() {
++                return Err(format!(
++                    "unsupported parameter key \"{param_key}\" for dscp(); pass bare values"
++                )
++                .into());
++            }
+             for (index, value) in values.iter().enumerate() {
+                 let outbound = if index == values.len() - 1 {
+                     outbound.clone()
+@@ -184,3 +222,35 @@ fn add_function_match_sets(
+         other => Err(format!("unsupported resident routing function: {other}").into()),
+     }
+ }
++
++#[cfg(test)]
++mod kdae_param_validation_tests {
++    use super::*;
++
++    #[test]
++    fn rejects_named_parameter_key_on_bare_value_routing_functions() {
++        for (name, key, val) in [
++            ("port", "bogus", "443"),
++            ("sport", "bogus", "53"),
++            ("l4proto", "bogus", "udp"),
++            ("ipversion", "bogus", "4"),
++            ("pname", "bogus", "curl"),
++            ("dscp", "bogus", "46"),
++            ("mac", "bogus", "00:11:22:33:44:55"),
++        ] {
++            let text = format!(
++                "global {{}}\nrouting {{\n  {name}({key}: {val}) -> direct\n  fallback: direct\n}}\n"
++            );
++            let sections = dae_config::parser::parse_config(&text).expect("valid syntax");
++            let config = dae_config::schema::build_config(&sections).expect("valid schema");
++            let err = match build_routing_plan(&config) {
++                Ok(_) => panic!("named key must be rejected for {name}"),
++                Err(err) => err,
++            };
++            assert!(
++                err.to_string().contains("unsupported parameter key"),
++                "unexpected error for {name}: {err}"
++            );
++        }
++    }
++}

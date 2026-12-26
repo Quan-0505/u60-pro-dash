@@ -1,0 +1,13 @@
+{
+	"admin/status/daed": {
+		"title": "Rust DAED",
+		"order": 65,
+		"action": {
+			"type": "view",
+			"path": "daed/index"
+		},
+		"depends": {
+			"acl": [ "luci-mod-system-init" ]
+		}
+	}
+}

@@ -1,0 +1,59 @@
+diff --git a/crates/dae-daemon/src/bin/daed.rs b/crates/dae-daemon/src/bin/daed.rs
+index f553586..591e9bb 100644
+--- a/crates/dae-daemon/src/bin/daed.rs
++++ b/crates/dae-daemon/src/bin/daed.rs
+@@ -3,7 +3,34 @@ use std::io::{self, Write};
+ #[path = "../binary_allocator.rs"]
+ mod allocator;
+ 
++fn should_disable_thp(raw: Option<&str>) -> bool {
++    matches!(
++        raw.map(|value| value.trim().to_ascii_lowercase()).as_deref(),
++        Some("1" | "true" | "yes" | "on")
++    )
++}
++
++#[cfg(target_os = "linux")]
++fn maybe_disable_thp() {
++    let enabled = std::env::var("DAED_DISABLE_THP").ok();
++    if should_disable_thp(enabled.as_deref()) {
++        // SAFETY: prctl(PR_SET_THP_DISABLE, 1, 0, 0, 0) takes integer flags only.
++        let rc = unsafe { libc::prctl(libc::PR_SET_THP_DISABLE, 1, 0, 0, 0) };
++        if rc != 0 {
++            let err = std::io::Error::last_os_error();
++            let _ = writeln!(
++                io::stderr(),
++                "daed: warning: failed to disable THP (PR_SET_THP_DISABLE): {err}"
++            );
++        }
++    }
++}
++
++#[cfg(not(target_os = "linux"))]
++fn maybe_disable_thp() {}
++
+ fn main() {
++    maybe_disable_thp();
+     let command = std::env::args_os().nth(1);
+     if dae_daemon::allocator_bootstrap_required_for_command(command.as_deref())
+         && let Err(err) = dae_daemon::ensure_allocator_startup_configuration()
+@@ -25,3 +52,19 @@ fn main() {
+     }
+     std::process::exit(output.exit_code);
+ }
++
++#[cfg(test)]
++mod kdae_thp_tests {
++    use super::should_disable_thp;
++
++    #[test]
++    fn parses_disable_thp_env_values() {
++        assert!(should_disable_thp(Some("1")));
++        assert!(should_disable_thp(Some("true")));
++        assert!(should_disable_thp(Some("YES")));
++        assert!(should_disable_thp(Some(" on ")));
++        assert!(!should_disable_thp(Some("0")));
++        assert!(!should_disable_thp(Some("false")));
++        assert!(!should_disable_thp(None));
++    }
++}

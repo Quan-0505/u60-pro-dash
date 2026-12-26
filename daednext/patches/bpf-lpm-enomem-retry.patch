@@ -1,0 +1,157 @@
+diff --git a/crates/dae-daemon/src/production_runtime_owner/resident_routing/lpm_batch.rs b/crates/dae-daemon/src/production_runtime_owner/resident_routing/lpm_batch.rs
+index 09f52aa..b25a2a9 100644
+--- a/crates/dae-daemon/src/production_runtime_owner/resident_routing/lpm_batch.rs
++++ b/crates/dae-daemon/src/production_runtime_owner/resident_routing/lpm_batch.rs
+@@ -6,7 +6,7 @@ use std::{io, mem::size_of};
+ pub(super) fn update_lpm_batch(
+     map: &ValidatedRuntimeMapHandle,
+     prefixes: &[IpPrefix],
+-) -> io::Result<()> {
++) -> BatchUpdateResult {
+     #[repr(C)]
+     struct BatchAttr {
+         in_batch: u64,
+@@ -33,11 +33,26 @@ pub(super) fn update_lpm_batch(
+     // SAFETY: both contiguous arrays outlive the syscall; the validated map
+     // uses exactly 20-byte keys and 4-byte values. The kernel updates count.
+     let result = unsafe { libc::syscall(libc::SYS_bpf, 26_u32, &mut attr, size_of::<BatchAttr>()) };
++    let processed = (attr.count as usize).min(prefixes.len());
+     if result < 0 {
+-        return Err(io::Error::last_os_error());
++        return BatchUpdateResult {
++            processed,
++            error: Some(io::Error::last_os_error()),
++        };
+     }
+-    if attr.count as usize != prefixes.len() {
+-        return Err(io::Error::other("resident LPM batch update was incomplete"));
++    if processed != prefixes.len() {
++        return BatchUpdateResult {
++            processed,
++            error: Some(io::Error::other("resident LPM batch update was incomplete")),
++        };
+     }
+-    Ok(())
++    BatchUpdateResult {
++        processed,
++        error: None,
++    }
++}
++
++pub(super) struct BatchUpdateResult {
++    pub(super) processed: usize,
++    pub(super) error: Option<io::Error>,
+ }
+diff --git a/crates/dae-daemon/src/production_runtime_owner/resident_routing/maps.rs b/crates/dae-daemon/src/production_runtime_owner/resident_routing/maps.rs
+index 8b763d8..198a617 100644
+--- a/crates/dae-daemon/src/production_runtime_owner/resident_routing/maps.rs
++++ b/crates/dae-daemon/src/production_runtime_owner/resident_routing/maps.rs
+@@ -4,6 +4,8 @@ use std::{
+     mem::size_of,
+     net::IpAddr,
+     os::fd::{FromRawFd, OwnedFd},
++    thread,
++    time::Duration,
+ };
+ 
+ use dae_config::Config;
+@@ -225,31 +227,79 @@ pub(super) fn create_lpm_map(
+     let one = 1_u32.to_ne_bytes();
+     let mut batch_supported = true;
+     for chunk in prefixes.chunks(512) {
++        let mut processed = 0;
+         if batch_supported && chunk.len() > 1 {
+-            match update_lpm_batch(&map, chunk) {
+-                Ok(()) => continue,
+-                Err(error)
+-                    if matches!(
+-                        error.raw_os_error(),
+-                        Some(libc::ENOSYS | libc::EINVAL | libc::EOPNOTSUPP)
+-                    ) =>
+-                {
+-                    batch_supported = false;
+-                }
+-                Err(error) => {
+-                    return Err(allocation_error(
+-                        "batch update resident LPM trie map failed",
+-                        error,
+-                    ));
++            let mut batch_err = None;
++            for attempt in 0..3 {
++                let result = update_lpm_batch(&map, &chunk[processed..]);
++                processed += result.processed;
++                match result.error {
++                    None => {
++                        batch_err = None;
++                        break;
++                    }
++                    Some(error)
++                        if matches!(
++                            error.raw_os_error(),
++                            Some(libc::ENOSYS | libc::EINVAL | libc::EOPNOTSUPP)
++                        ) =>
++                    {
++                        processed = 0;
++                        batch_supported = false;
++                        batch_err = None;
++                        break;
++                    }
++                    Some(error)
++                        if matches!(error.raw_os_error(), Some(libc::ENOMEM | libc::EAGAIN))
++                            && attempt < 2 =>
++                    {
++                        thread::sleep(Duration::from_millis(5 * (attempt as u64 + 1)));
++                        batch_err = Some(error);
++                    }
++                    Some(error) => {
++                        batch_err = Some(error);
++                        break;
++                    }
+                 }
+             }
++            if let Some(error) = batch_err {
++                return Err(allocation_error(
++                    "batch update resident LPM trie map failed",
++                    error,
++                ));
++            }
++            if processed >= chunk.len() {
++                continue;
++            }
+         }
+-        // Unsupported kernels retain the scalar path. Reapplying a partially
+-        // completed batch is safe: this new inner map has not been published.
+-        for prefix in chunk {
++        for prefix in &chunk[processed..] {
+             let key = prefix_to_lpm_key(prefix);
+-            map.update_elem_bytes(&key, &one)
+-                .map_err(|err| allocation_error("update resident LPM trie map failed", err))?;
++            let mut last_err = None;
++            for attempt in 0..3 {
++                match map.update_elem_bytes(&key, &one) {
++                    Ok(()) => {
++                        last_err = None;
++                        break;
++                    }
++                    Err(err)
++                        if matches!(err.raw_os_error(), Some(libc::ENOMEM | libc::EAGAIN))
++                            && attempt < 2 =>
++                    {
++                        thread::sleep(Duration::from_millis(5 * (attempt as u64 + 1)));
++                        last_err = Some(err);
++                    }
++                    Err(err) => {
++                        last_err = Some(err);
++                        break;
++                    }
++                }
++            }
++            if let Some(err) = last_err {
++                return Err(allocation_error(
++                    "update resident LPM trie map failed",
++                    err,
++                ));
++            }
+         }
+     }
+     Ok(map)

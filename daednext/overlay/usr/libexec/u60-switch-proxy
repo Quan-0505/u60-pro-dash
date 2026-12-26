@@ -1,0 +1,65 @@
+#!/bin/sh
+set -eu
+
+BACKUP="/data/backup/mihomo-rollback/91-u60-proxy.nft"
+NFT_DST="/etc/nftables.d/91-u60-proxy.nft"
+
+case "${1:-status}" in
+  daed)
+    if [ -x /etc/init.d/u60-mwrt-proxy ]; then
+      /etc/init.d/u60-mwrt-proxy stop 2>/dev/null || true
+      /etc/init.d/u60-mwrt-proxy disable 2>/dev/null || true
+    fi
+    if [ -f "$NFT_DST" ]; then
+      mkdir -p "$(dirname "$BACKUP")"
+      [ -f "$BACKUP" ] || cp -pf "$NFT_DST" "$BACKUP"
+      rm -f "$NFT_DST"
+      fw4 reload >/dev/null 2>&1 || /etc/init.d/firewall reload >/dev/null 2>&1 || true
+    fi
+    ip -4 rule del pref 8999 fwmark 0x162 lookup 2022 2>/dev/null || true
+    ip -4 route del default dev utun table 2022 2>/dev/null || true
+    /etc/init.d/daed enable
+    /etc/init.d/daed restart
+    /usr/bin/daed wait-ready --timeout 60s
+    uci set dhcp.@dnsmasq[0].noresolv='1'
+    uci -q delete dhcp.@dnsmasq[0].server || true
+    uci add_list dhcp.@dnsmasq[0].server='127.0.0.1#5353'
+    uci commit dhcp
+    /etc/init.d/dnsmasq restart
+    echo "SWITCHED_TO=daed"
+    ;;
+  mihomo)
+    if [ -x /etc/init.d/daed ]; then
+      /etc/init.d/daed stop 2>/dev/null || true
+      /etc/init.d/daed disable 2>/dev/null || true
+    fi
+    uci -q delete dhcp.@dnsmasq[0].noresolv || true
+    uci -q delete dhcp.@dnsmasq[0].server || true
+    uci commit dhcp
+    /etc/init.d/dnsmasq restart
+    if [ -f "$BACKUP" ]; then
+      cp -pf "$BACKUP" "$NFT_DST"
+      fw4 reload >/dev/null 2>&1 || /etc/init.d/firewall reload >/dev/null 2>&1 || true
+    fi
+    if [ -x /etc/init.d/u60-mwrt-proxy ]; then
+      /etc/init.d/u60-mwrt-proxy enable
+      /etc/init.d/u60-mwrt-proxy restart
+    fi
+    echo "SWITCHED_TO=mihomo"
+    ;;
+  status)
+    echo "daed_init=$(/etc/init.d/daed status 2>&1 | tr '\n' ' ')"
+    echo "mihomo_init=$(/etc/init.d/u60-mwrt-proxy status 2>&1 | tr '\n' ' ')"
+    echo "daed_enabled=$(/etc/init.d/daed enabled && echo yes || echo no)"
+    echo "mihomo_enabled=$(/etc/init.d/u60-mwrt-proxy enabled && echo yes || echo no)"
+    echo "nft_91_exists=$([ -f "$NFT_DST" ] && echo yes || echo no)"
+    echo "daed_pid=$(pidof daed || true)"
+    echo "mihomo_pid=$(pidof mihomo || true)"
+    echo "dnsmasq_noresolv=$(uci -q get dhcp.@dnsmasq[0].noresolv || echo unset)"
+    echo "dnsmasq_server=$(uci -q get dhcp.@dnsmasq[0].server || echo unset)"
+    ;;
+  *)
+    echo "Usage: $0 {daed|mihomo|status}" >&2
+    exit 1
+    ;;
+esac

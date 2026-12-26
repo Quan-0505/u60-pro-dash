@@ -1,0 +1,157 @@
+diff --git a/crates/dae-resident-tcp/src/direct.rs b/crates/dae-resident-tcp/src/direct.rs
+index a66af3f..de9740f 100644
+--- a/crates/dae-resident-tcp/src/direct.rs
++++ b/crates/dae-resident-tcp/src/direct.rs
+@@ -12,7 +12,7 @@ pub use dae_resident_transport::{DirectTcpConnection, open_direct_tcp_connection
+ use dae_resident_core::ResidentStopSignal;
+ use dae_resident_core::{ResidentDataplaneMetrics, SharedResidentStopSignal};
+ 
+-use super::relay_raw_tcp_streams_with_buffer_size;
++use super::duplex_relay::relay_raw_tcp_streams_with_accounting;
+ 
+ #[derive(Default, Debug, Eq, PartialEq)]
+ pub struct DirectTcpRelayStats {
+@@ -26,20 +26,43 @@ pub async fn relay_tcp_direct_async(
+     stop: SharedResidentStopSignal,
+     initial_payload: Vec<u8>,
+     metrics: &ResidentDataplaneMetrics,
++) -> Result<DirectTcpRelayStats, String> {
++    relay_tcp_with_accounting(inbound, direct, stop, initial_payload, Some(metrics)).await
++}
++
++/// Direct outbound traffic retains per-connection statistics but is excluded
++/// from the shared userspace proxy traffic totals.
++pub(crate) async fn relay_tcp_unmetered_async(
++    inbound: &mut TokioTcpStream,
++    direct: &mut TokioTcpStream,
++    stop: SharedResidentStopSignal,
++    initial_payload: Vec<u8>,
++) -> Result<DirectTcpRelayStats, String> {
++    relay_tcp_with_accounting(inbound, direct, stop, initial_payload, None).await
++}
++
++async fn relay_tcp_with_accounting(
++    inbound: &mut TokioTcpStream,
++    direct: &mut TokioTcpStream,
++    stop: SharedResidentStopSignal,
++    initial_payload: Vec<u8>,
++    metrics: Option<&ResidentDataplaneMetrics>,
+ ) -> Result<DirectTcpRelayStats, String> {
+     let mut stats = DirectTcpRelayStats::default();
+     if !initial_payload.is_empty() {
+         let mut remaining = initial_payload.as_slice();
+         let result = direct.write_all_buf(&mut remaining).await;
+         stats.client_to_direct = initial_payload.len() - remaining.len();
+-        if stats.client_to_direct > 0 {
++        if stats.client_to_direct > 0
++            && let Some(metrics) = metrics
++        {
+             metrics.add_upload(stats.client_to_direct);
+         }
+         result.map_err(|err| format!("write sniffed client payload to direct TCP: {err}"))?;
+     }
+     drop(initial_payload);
+ 
+-    relay_raw_tcp_streams_with_buffer_size(
++    relay_raw_tcp_streams_with_accounting(
+         inbound,
+         direct,
+         stop,
+diff --git a/crates/dae-resident-tcp/src/direct_sniffing.rs b/crates/dae-resident-tcp/src/direct_sniffing.rs
+index 8392fe6..16affa9 100644
+--- a/crates/dae-resident-tcp/src/direct_sniffing.rs
++++ b/crates/dae-resident-tcp/src/direct_sniffing.rs
+@@ -1,4 +1,5 @@
+ use super::*;
++use super::direct::relay_tcp_unmetered_async;
+ 
+ // Direct TCP event assembly keeps sniff, route, dial report, and metrics fields explicit.
+ #[allow(clippy::too_many_arguments)]
+@@ -25,7 +26,7 @@ pub(super) async fn relay_direct_with_event(
+     selection: TcpDirectSelection,
+     stop: SharedResidentStopSignal,
+     mut sniff: TcpSniffReport,
+-    metrics: &ResidentDataplaneMetrics,
++    _metrics: &ResidentDataplaneMetrics,
+ ) -> Result<impl FnOnce() -> Value + use<>, String> {
+     let direct = open_direct_tcp_connection_async(
+         selection.route.dial_target.clone(),
+@@ -42,7 +43,7 @@ pub(super) async fn relay_direct_with_event(
+         .map_err(|err| format!("adopt async direct TCP stream: {err}"))?;
+     let initial_payload = sniff.take_payload();
+     let stats =
+-        relay_tcp_direct_async(inbound, &mut direct_stream, stop, initial_payload, metrics).await?;
++        relay_tcp_unmetered_async(inbound, &mut direct_stream, stop, initial_payload).await?;
+     Ok(move || {
+         direct_tcp_finished_event(
+             peer,
+diff --git a/crates/dae-resident-tcp/src/duplex_relay/raw_tcp.rs b/crates/dae-resident-tcp/src/duplex_relay/raw_tcp.rs
+index 99bcaec..cb7f3fb 100644
+--- a/crates/dae-resident-tcp/src/duplex_relay/raw_tcp.rs
++++ b/crates/dae-resident-tcp/src/duplex_relay/raw_tcp.rs
+@@ -190,7 +190,7 @@ impl RawTcpRelayDriver {
+         cx: &mut Context<'_>,
+         inbound: &mut TokioTcpStream,
+         direct: &mut TokioTcpStream,
+-        metrics: &ResidentDataplaneMetrics,
++        metrics: Option<&ResidentDataplaneMetrics>,
+     ) -> Poll<Result<bool, String>> {
+         let result = self.poll_directions(cx, inbound, direct);
+         // Keep bytes accepted by either sink even if another operation in the poll fails.
+@@ -198,11 +198,15 @@ impl RawTcpRelayDriver {
+         let downloaded = std::mem::take(&mut self.download.delivered_bytes);
+         if uploaded > 0 {
+             self.stats.client_to_direct = self.stats.client_to_direct.saturating_add(uploaded);
+-            metrics.add_upload(uploaded);
++            if let Some(metrics) = metrics {
++                metrics.add_upload(uploaded);
++            }
+         }
+         if downloaded > 0 {
+             self.stats.direct_to_client = self.stats.direct_to_client.saturating_add(downloaded);
+-            metrics.add_download(downloaded);
++            if let Some(metrics) = metrics {
++                metrics.add_download(downloaded);
++            }
+         }
+         result
+     }
+@@ -276,6 +280,25 @@ pub async fn relay_raw_tcp_streams_with_buffer_size(
+     stats: DirectTcpRelayStats,
+     metrics: &ResidentDataplaneMetrics,
+     buffer_size: usize,
++) -> Result<DirectTcpRelayStats, String> {
++    relay_raw_tcp_streams_with_accounting(
++        inbound,
++        direct,
++        stop,
++        stats,
++        Some(metrics),
++        buffer_size,
++    )
++    .await
++}
++
++pub(crate) async fn relay_raw_tcp_streams_with_accounting(
++    inbound: &mut TokioTcpStream,
++    direct: &mut TokioTcpStream,
++    stop: SharedResidentStopSignal,
++    stats: DirectTcpRelayStats,
++    metrics: Option<&ResidentDataplaneMetrics>,
++    buffer_size: usize,
+ ) -> Result<DirectTcpRelayStats, String> {
+     let mut driver = RawTcpRelayDriver::with_buffer_size(stats, buffer_size);
+     let mut stop_listener = stop.listener();
+diff --git a/crates/dae-resident-tcp/tests/unit/duplex_relay/raw_tcp/reclaim.rs b/crates/dae-resident-tcp/tests/unit/duplex_relay/raw_tcp/reclaim.rs
+index 6517e1e..87322b8 100644
+--- a/crates/dae-resident-tcp/tests/unit/duplex_relay/raw_tcp/reclaim.rs
++++ b/crates/dae-resident-tcp/tests/unit/duplex_relay/raw_tcp/reclaim.rs
+@@ -20,7 +20,7 @@ async fn raw_tcp_poll_keeps_upload_accounted_when_download_write_fails() {
+     let metrics = ResidentDataplaneMetrics::default();
+ 
+     let error =
+-        std::future::poll_fn(|cx| driver.poll_cycle(cx, &mut inbound, &mut direct, &metrics))
++        std::future::poll_fn(|cx| driver.poll_cycle(cx, &mut inbound, &mut direct, Some(&metrics)))
+             .await
+             .unwrap_err();
+     assert!(

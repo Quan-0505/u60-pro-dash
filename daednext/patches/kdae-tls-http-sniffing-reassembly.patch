@@ -1,0 +1,264 @@
+diff --git a/crates/dae-sniffing/src/http.rs b/crates/dae-sniffing/src/http.rs
+index 1573de5..5eb9abf 100644
+--- a/crates/dae-sniffing/src/http.rs
++++ b/crates/dae-sniffing/src/http.rs
+@@ -13,6 +13,9 @@ pub fn sniff_http_host(data: &[u8]) -> Result<&str, SniffingError> {
+ 
+     let search = &data[..data.len().min(12)];
+     let Some(space) = search.iter().position(|ch| *ch == b' ') else {
++        if search.len() < 8 && is_http_method_prefix(search) {
++            return Err(SniffingError::NeedMore);
++        }
+         return Err(SniffingError::NotApplicable);
+     };
+     let method = std::str::from_utf8(&search[..space]).map_err(|_| SniffingError::NotApplicable)?;
+@@ -36,6 +39,26 @@ pub fn sniff_http_host(data: &[u8]) -> Result<&str, SniffingError> {
+     Err(SniffingError::NotFound)
+ }
+ 
++fn is_http_method_prefix(prefix: &[u8]) -> bool {
++    const METHODS: &[&[u8]] = &[
++        b"GET", b"HEAD", b"POST", b"PUT", b"DELETE", b"CONNECT", b"OPTIONS", b"TRACE", b"PATCH",
++    ];
++    !prefix.is_empty() && METHODS.iter().any(|m| m.starts_with(prefix))
++}
++
+ fn is_printable_ascii(ch: u8) -> bool {
+     (0x20..=0x7e).contains(&ch)
+ }
++
++#[cfg(test)]
++mod kdae_http_prefix_tests {
++    use super::*;
++
++    #[test]
++    fn split_http_method_prefix_requests_more_bytes() {
++        assert_eq!(sniff_http(b"G"), Err(SniffingError::NeedMore));
++        assert_eq!(sniff_http(b"GE"), Err(SniffingError::NeedMore));
++        assert_eq!(sniff_http(b"CON"), Err(SniffingError::NeedMore));
++        assert_eq!(sniff_http(b"ZZ"), Err(SniffingError::NotApplicable));
++    }
++}
+diff --git a/crates/dae-sniffing/src/tls.rs b/crates/dae-sniffing/src/tls.rs
+index f58acb5..9cbf49a 100644
+--- a/crates/dae-sniffing/src/tls.rs
++++ b/crates/dae-sniffing/src/tls.rs
+@@ -7,13 +7,104 @@ const TLS_EXTENSION_SERVER_NAME_TYPE_HOST_NAME: u8 = 0;
+ const VERSION_TLS_1_0: [u8; 2] = [0x03, 0x01];
+ const VERSION_TLS_1_2: [u8; 2] = [0x03, 0x03];
+ 
++const MAX_TLS_REASSEMBLED_BYTES: usize = 16 * 1024;
++const MAX_EMPTY_HANDSHAKE_RECORDS: usize = 8;
++
++fn is_valid_tls_record_version(major: u8, minor: u8) -> bool {
++    major == 0x03 && (0x01..=0x03).contains(&minor)
++}
++
++fn check_short_tls_prefix(data: &[u8]) -> SniffingError {
++    if data.is_empty() || data[0] != CONTENT_TYPE_HANDSHAKE {
++        return SniffingError::NotApplicable;
++    }
++    if data.len() >= 2 && data[1] != 0x03 {
++        return SniffingError::NotApplicable;
++    }
++    if data.len() >= 3 && !(0x01..=0x03).contains(&data[2]) {
++        return SniffingError::NotApplicable;
++    }
++    SniffingError::NeedMore
++}
++
++/// Sniff TLS ClientHello SNI, supporting split record headers and ClientHello
++/// messages fragmented across multiple consecutive TLS handshake records.
+ pub fn sniff_tls(data: &[u8]) -> Result<String, SniffingError> {
+-    sniff_tls_sni(data).map(str::to_owned)
++    if data.len() < 5 {
++        return Err(check_short_tls_prefix(data));
++    }
++    if data[0] != CONTENT_TYPE_HANDSHAKE || !is_valid_tls_record_version(data[1], data[2]) {
++        return Err(SniffingError::NotApplicable);
++    }
++
++    let first_len = u16::from_be_bytes([data[3], data[4]]) as usize;
++    if first_len > 0 && data.len() >= 5 + first_len {
++        match sniff_tls_client_hello_sni(&data[5..5 + first_len]) {
++            Ok(sni) => return Ok(sni.to_owned()),
++            Err(SniffingError::NeedMore) => {}
++            Err(err) => return Err(err),
++        }
++    } else if first_len > 0 && data.len() < 5 + first_len {
++        if first_len > MAX_TLS_REASSEMBLED_BYTES {
++            return Err(SniffingError::NotApplicable);
++        }
++        return Err(SniffingError::NeedMore);
++    }
++
++    let mut offset = 0_usize;
++    let mut empty_records = 0_usize;
++    let mut buf = Vec::new();
++    let mut expected_handshake_len: Option<usize> = None;
++
++    while offset < data.len() {
++        let rem = &data[offset..];
++        if rem.len() < 5 {
++            return Err(check_short_tls_prefix(rem));
++        }
++        if rem[0] != CONTENT_TYPE_HANDSHAKE || !is_valid_tls_record_version(rem[1], rem[2]) {
++            return Err(SniffingError::NotApplicable);
++        }
++        let rec_len = u16::from_be_bytes([rem[3], rem[4]]) as usize;
++        if rec_len == 0 {
++            empty_records += 1;
++            if empty_records > MAX_EMPTY_HANDSHAKE_RECORDS {
++                return Err(SniffingError::NotApplicable);
++            }
++            offset += 5;
++            continue;
++        }
++        if buf.len().saturating_add(rec_len) > MAX_TLS_REASSEMBLED_BYTES {
++            return Err(SniffingError::NotApplicable);
++        }
++        if rem.len() < 5 + rec_len {
++            return Err(SniffingError::NeedMore);
++        }
++        buf.extend_from_slice(&rem[5..5 + rec_len]);
++        offset += 5 + rec_len;
++
++        if expected_handshake_len.is_none() && buf.len() >= 4 {
++            if buf[0] != HANDSHAKE_TYPE_HELLO {
++                return Err(SniffingError::NotApplicable);
++            }
++            let hlen = ((buf[1] as usize) << 16) | ((buf[2] as usize) << 8) | buf[3] as usize;
++            let total = hlen.saturating_add(4);
++            if total > MAX_TLS_REASSEMBLED_BYTES {
++                return Err(SniffingError::NotApplicable);
++            }
++            expected_handshake_len = Some(total);
++        }
++        if let Some(total) = expected_handshake_len
++            && buf.len() >= total
++        {
++            return sniff_tls_client_hello_sni(&buf[..total]).map(str::to_owned);
++        }
++    }
++    Err(SniffingError::NeedMore)
+ }
+ 
+ pub fn sniff_tls_sni(data: &[u8]) -> Result<&str, SniffingError> {
+     if data.len() < 5 {
+-        return Err(SniffingError::NotApplicable);
++        return Err(check_short_tls_prefix(data));
+     }
+     if data[0] != CONTENT_TYPE_HANDSHAKE
+         || (data[1..3] != VERSION_TLS_1_0 && data[1..3] != VERSION_TLS_1_2)
+@@ -139,3 +230,87 @@ fn find_sni_extension(search: &[u8]) -> Result<&str, SniffingError> {
+ #[cfg(test)]
+ #[path = "../tests/unit/tls.rs"]
+ mod tests;
++
++#[cfg(test)]
++mod kdae_reassembly_tests {
++    use super::*;
++
++    fn build_client_hello(sni: &str) -> Vec<u8> {
++        let sni_bytes = sni.as_bytes();
++        let mut sni_entry = Vec::with_capacity(3 + sni_bytes.len());
++        sni_entry.push(0);
++        sni_entry.extend_from_slice(&(sni_bytes.len() as u16).to_be_bytes());
++        sni_entry.extend_from_slice(sni_bytes);
++        let mut sni_ext = Vec::with_capacity(2 + sni_entry.len());
++        sni_ext.extend_from_slice(&(sni_entry.len() as u16).to_be_bytes());
++        sni_ext.extend_from_slice(&sni_entry);
++        let mut exts = Vec::with_capacity(4 + sni_ext.len());
++        exts.extend_from_slice(&TLS_EXTENSION_SERVER_NAME.to_be_bytes());
++        exts.extend_from_slice(&(sni_ext.len() as u16).to_be_bytes());
++        exts.extend_from_slice(&sni_ext);
++        let mut body = Vec::new();
++        body.extend_from_slice(&VERSION_TLS_1_2);
++        body.extend_from_slice(&[0u8; 32]);
++        body.push(0);
++        body.extend_from_slice(&2u16.to_be_bytes());
++        body.extend_from_slice(&[0x13, 0x01]);
++        body.push(1);
++        body.push(0);
++        body.extend_from_slice(&(exts.len() as u16).to_be_bytes());
++        body.extend_from_slice(&exts);
++        let mut hs = Vec::with_capacity(4 + body.len());
++        hs.push(HANDSHAKE_TYPE_HELLO);
++        let hlen = body.len();
++        hs.push(((hlen >> 16) & 0xff) as u8);
++        hs.push(((hlen >> 8) & 0xff) as u8);
++        hs.push((hlen & 0xff) as u8);
++        hs.extend_from_slice(&body);
++        hs
++    }
++
++    fn wrap_record(payload: &[u8]) -> Vec<u8> {
++        let mut rec = Vec::with_capacity(5 + payload.len());
++        rec.push(CONTENT_TYPE_HANDSHAKE);
++        rec.extend_from_slice(&VERSION_TLS_1_2);
++        rec.extend_from_slice(&(payload.len() as u16).to_be_bytes());
++        rec.extend_from_slice(payload);
++        rec
++    }
++
++    #[test]
++    fn short_tls_record_header_requests_more_bytes() {
++        assert_eq!(sniff_tls(&[22]), Err(SniffingError::NeedMore));
++        assert_eq!(sniff_tls(&[22, 0x03]), Err(SniffingError::NeedMore));
++        assert_eq!(sniff_tls(&[22, 0x03, 0x01]), Err(SniffingError::NeedMore));
++        assert_eq!(sniff_tls(&[22, 0x03, 0x03, 0x00]), Err(SniffingError::NeedMore));
++        assert_eq!(sniff_tls(&[23, 0x03]), Err(SniffingError::NotApplicable));
++        assert_eq!(sniff_tls(&[22, 0x04]), Err(SniffingError::NotApplicable));
++    }
++
++    #[test]
++    fn reassembles_client_hello_split_across_records_with_empty_record() {
++        let hs = build_client_hello("split.example.com");
++        let split_a = 12;
++        let split_b = hs.len() - 6;
++        let mut wire = Vec::new();
++        wire.extend_from_slice(&wrap_record(&[]));
++        wire.extend_from_slice(&wrap_record(&hs[..split_a]));
++        assert_eq!(sniff_tls(&wire), Err(SniffingError::NeedMore));
++        wire.extend_from_slice(&wrap_record(&[]));
++        wire.extend_from_slice(&wrap_record(&hs[split_a..split_b]));
++        assert_eq!(sniff_tls(&wire), Err(SniffingError::NeedMore));
++        wire.extend_from_slice(&wrap_record(&hs[split_b..]));
++        assert_eq!(sniff_tls(&wire).as_deref(), Ok("split.example.com"));
++    }
++
++    #[test]
++    fn rejects_excessive_empty_records_and_oversized_length() {
++        let mut empties = Vec::new();
++        for _ in 0..=MAX_EMPTY_HANDSHAKE_RECORDS {
++            empties.extend_from_slice(&wrap_record(&[]));
++        }
++        assert_eq!(sniff_tls(&empties), Err(SniffingError::NotApplicable));
++        let huge = [22, 0x03, 0x03, 0x41, 0x00, 0x01];
++        assert_eq!(sniff_tls(&huge), Err(SniffingError::NotApplicable));
++    }
++}
+diff --git a/crates/dae-sniffing/src/lib.rs b/crates/dae-sniffing/src/lib.rs
+index bad9602..c614167 100644
+--- a/crates/dae-sniffing/src/lib.rs
++++ b/crates/dae-sniffing/src/lib.rs
+@@ -19,7 +19,18 @@ pub use stream::TcpSniffBuffer;
+ pub use tls::{sniff_tls, sniff_tls_sni};
+ 
+ pub fn sniff_tcp(data: &[u8]) -> Result<String, SniffingError> {
+-    sniff_tcp_cow(data).map(Cow::into_owned)
++    match sniff_tls(data) {
++        Ok(domain) => return Ok(normalize_domain(&domain)),
++        Err(SniffingError::NotApplicable) => {}
++        Err(SniffingError::NeedMore) => {
++            return Err(SniffingError::Message(
++                "sniffing error: need more: sniffing error: not applicable: context deadline exceeded"
++                    .to_owned(),
++            ));
++        }
++        Err(err) => return Err(err),
++    }
++    sniff_http_host(data).map(normalize_domain)
+ }
+ 
+ pub fn sniff_tcp_cow(data: &[u8]) -> Result<Cow<'_, str>, SniffingError> {
