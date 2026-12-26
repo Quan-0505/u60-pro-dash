@@ -1187,7 +1187,7 @@
     const m = st.modem || {};
     const p = st.power || {};
     const air = !!st.airplane_mode;
-    document.getElementById('hdr-title').textContent = air ? 'mwrt · 飞行模式' : ((m.operator_zh || 'mwrt') + ' · ' + (m.rat || '5G'));
+    document.getElementById('hdr-title').textContent = air ? 'U60 Pro · 飞行模式' : ((m.operator_zh || 'U60 Pro') + ' · ' + (m.rat || '5G'));
     document.getElementById('hdr-sub').textContent = air
       ? '蜂窝射频已关闭 · Wi-Fi 保持可用'
       : ('频段 ' + (m.band || '--') + ' · ↓ ' + fmtBps((st.wan || {}).rx_bps));
@@ -2914,9 +2914,9 @@
   // ---------- TAB 3: WI-FI 7 ----------
   function renderWifi() {
     const wf = (state && state.wifi) || {};
-    const r2 = (wf.radios && wf.radios['2g']) || { enabled: true, ssid: 'Mwrt_U60Pro', key: '', channel: 11, htmode: 'EHT40', txpower: 30 };
-    const r5 = (wf.radios && wf.radios['5g']) || { enabled: true, ssid: 'Mwrt_U60Pro', key: '', channel: 36, htmode: 'EHT80', txpower: 30 };
-    const r6 = (wf.radios && wf.radios['6g']) || { enabled: false, ssid: 'Mwrt_U60Pro_6G', key: '', channel: 37, htmode: 'EHT320', txpower: 30 };
+    const r2 = (wf.radios && wf.radios['2g']) || { enabled: true, ssid: 'U60Pro_2G', key: '', channel: 11, htmode: 'EHT40', txpower: 30 };
+    const r5 = (wf.radios && wf.radios['5g']) || { enabled: true, ssid: 'U60Pro_5G', key: '', channel: 36, htmode: 'EHT80', txpower: 30 };
+    const r6 = (wf.radios && wf.radios['6g']) || { enabled: false, ssid: 'U60Pro_6G', key: '', channel: 37, htmode: 'EHT320', txpower: 30 };
     const cc = wf.country_code || 'US';
     const countryOpts = [
       ['US', 'US · 美国 (6 GHz 320 MHz)'],
@@ -4811,7 +4811,7 @@
       <section class="card">
         <h3 class="sec-title">系统状态与快捷服务</h3>
         <div class="muted" style="line-height:1.8;">
-          系统版本：<b>${esc(sys.openwrt_version || 'Mwrt 25.12.7 (U60 Pro)')}</b><br>
+          系统版本：<b>${esc(sys.openwrt_version || 'OpenWrt 25.12.7 -20261222-r1')}</b><br>
           内核版本：<b>${esc(sys.kernel || '7.3.9-u60pro')}</b> (${esc(sys.boot_mode || 'persistent')})<br>
           运行时长：<b>${fmtUptime(sys.uptime_sec)}</b> · CPU 负载 <b>${sys.cpu_pct ?? 0}%</b><br>
           可用内存：<b>${sys.mem_avail_mb ?? '--'} MB</b> / ${sys.mem_total_mb ?? '--'} MB
@@ -4823,11 +4823,6 @@
         <div class="grid-2" style="margin-top:9px;">
           <button class="btn-soft" id="sys-logout-btn">退出当前登录</button>
           <button class="btn-danger" id="sys-reboot-btn">重启设备</button>
-        </div>
-        <div class="mwrt-foot-links">
-          <a href="https://github.com/Jack-bin183/Mwrt-Mu5250" target="_blank" rel="noopener noreferrer">GitHub</a>
-          <span>·</span>
-          <a href="https://mwrt.me" target="_blank" rel="noopener noreferrer">mwrt.me 官网</a>
         </div>
       </section>
 
@@ -5086,7 +5081,7 @@
       body.className = 'sheet';
       body.innerHTML = `
         <h3 style="margin-top:0;">确认重启 U60 Pro？</h3>
-        <p class="muted">设备将在约 20 秒内重启回到 Mwrt 25.12.7 并自动恢复 5G 蜂窝与 Wi-Fi 7 网络服务。</p>
+        <p class="muted">设备将在约 20 秒内重启回到 OpenWrt 25.12.7 并自动恢复 5G 蜂窝与 Wi-Fi 7 网络服务。</p>
         <div class="grid-2" style="margin-top:14px;">
           <button class="btn-soft" id="rb-cancel">取消</button>
           <button class="btn-danger" id="rb-ok">确认重启</button>

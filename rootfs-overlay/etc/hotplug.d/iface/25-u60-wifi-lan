@@ -61,27 +61,5 @@ case "$ACTION" in
 					;;
 			esac
 		done
-
-		# 5. Keep mwrt.me pointed at current LAN IPv4 (default 192.168.0.1) in /etc/hosts and dnsmasq
-		_lan_ip="$(uci -q get network.lan.ipaddr 2>/dev/null || :)"
-		_lan_ip="${_lan_ip%%/*}"
-		[ -n "$_lan_ip" ] || _lan_ip="192.168.0.1"
-		if ! grep -qxF "$_lan_ip mwrt.me" /etc/hosts 2>/dev/null; then
-			sed -i '/[[:space:]]mwrt\.me$/d' /etc/hosts 2>/dev/null || :
-			printf '%s mwrt.me\n' "$_lan_ip" >> /etc/hosts 2>/dev/null || :
-		fi
-		_cur_dom_ip="$(uci -q get dhcp.mwrt_domain.ip 2>/dev/null || :)"
-		if [ "$_cur_dom_ip" != "$_lan_ip" ] || ! uci -q get dhcp.@dnsmasq[0].address 2>/dev/null | grep -qF "/mwrt.me/$_lan_ip"; then
-			uci -q batch <<UCIEOF >/dev/null 2>&1 || :
-set dhcp.mwrt_domain=domain
-set dhcp.mwrt_domain.name='mwrt.me'
-set dhcp.mwrt_domain.ip='$_lan_ip'
-del_list dhcp.@dnsmasq[0].address='/mwrt.me/${_cur_dom_ip:-192.168.0.1}'
-del_list dhcp.@dnsmasq[0].address='/mwrt.me/192.168.0.1'
-add_list dhcp.@dnsmasq[0].address='/mwrt.me/$_lan_ip'
-commit dhcp
-UCIEOF
-			/etc/init.d/dnsmasq reload >/dev/null 2>&1 || :
-		fi
 		;;
 esac

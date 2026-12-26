@@ -1,7 +1,6 @@
 {#
-  mwrt — Apple Light-Skeuomorphic Frosted Glass Theme for OpenWrt LuCI
+  OpenWrt — Apple Light-Skeuomorphic Frosted Glass Theme for OpenWrt LuCI
   Designed for U60 Pro (MU5250 · SDX75 · Wi-Fi 7)
-  https://mwrt.me · https://github.com/Jack-bin183/Mwrt-Mu5250
 -#}
 {%
 	import { getuid, getspnam } from 'luci.core';
@@ -10,7 +9,7 @@
 	http.prepare_content('text/html; charset=UTF-8');
 
 	const board = ubus.call('system', 'board') ?? {};
-	const hostname = striptags(board?.hostname ?? 'mwrt');
+	const hostname = striptags(board?.hostname ?? 'OpenWrt');
 	const raw_ver = striptags(board?.release?.version ?? '25.12.7');
 	const raw_kernel = striptags(board?.kernel ?? '');
 	const short_kernel = match(raw_kernel, /^[0-9]+\.[0-9]+(\.[0-9]+)?/)?.[0] ?? 'MU5250';
@@ -44,7 +43,7 @@
 	<meta name="apple-mobile-web-app-capable" content="yes">
 	<meta name="mobile-web-app-capable" content="yes">
 	<meta name="theme-color" content="#f4ece8" id="mwrt-meta-theme">
-	<title>{{ init_title }} · mwrt (U60 Pro)</title>
+	<title>{{ init_title }} · OpenWrt (U60 Pro)</title>
 	<script>
 		(function() {
 			var root = document.documentElement;
@@ -107,7 +106,7 @@
 		<!-- Left Floating Frosted-Glass Sidebar -->
 		<aside class="mwrt-sidebar main-left" id="mainmenu" aria-label="主导航">
 			<div class="mwrt-brand-row">
-				<a class="mwrt-brand-link" href="{{ dispatcher.build_url('admin/status/overview') }}" title="mwrt · U60 Pro">
+				<a class="mwrt-brand-link" href="{{ dispatcher.build_url('admin/status/overview') }}" title="OpenWrt · U60 Pro">
 					<span class="mwrt-squircle-logo" aria-hidden="true">
 						<svg viewBox="0 0 64 64" fill="none">
 							<defs>
@@ -138,7 +137,7 @@
 						</svg>
 					</span>
 					<span class="mwrt-brand-meta">
-						<strong class="mwrt-brand-name">mwrt</strong>
+						<strong class="mwrt-brand-name">U60 Pro</strong>
 						<span class="mwrt-brand-sub">U60 Pro · {{ short_kernel }}</span>
 					</span>
 				</a>
@@ -160,14 +159,7 @@
 			</div>
 
 			<div class="mwrt-side-foot">
-				<a class="mwrt-foot-link mwrt-foot-gh" href="https://github.com/Jack-bin183/Mwrt-Mu5250" target="_blank" rel="noopener noreferrer" title="GitHub: Jack-bin183/Mwrt-Mu5250">
-					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-						<path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 19 4.77 5.07 5.07 0 0 0 18.91 1S17.73.65 15 2.48a13.38 13.38 0 0 0-7 0C5.27.65 4.09 1 4.09 1A5.07 5.07 0 0 0 4 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 8 18.13V22"/>
-					</svg>
-					<span>GitHub</span>
-				</a>
 				<a class="mwrt-foot-link" href="/u60/?ui=mobile" title="打开移动端触控面板 (/u60/)">移动版</a>
-				<a class="mwrt-foot-link" href="https://mwrt.me" target="_blank" rel="noopener noreferrer" title="https://mwrt.me">官网</a>
 				<a class="mwrt-foot-link mwrt-foot-logout" href="{{ dispatcher.build_url('admin/logout') }}">退出</a>
 			</div>
 		</aside>

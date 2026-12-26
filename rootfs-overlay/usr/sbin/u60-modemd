@@ -3914,7 +3914,7 @@ function build_full_state(ui_active) {
 		wifi: wj,
 		system: {
 			hostname: read_first('/proc/sys/kernel/hostname', 'U60-Pro'),
-			openwrt_version: 'Mwrt 25.12.7 (U60 Pro)',
+			openwrt_version: 'OpenWrt 25.12.7 -20261222-r1',
 			kernel: read_first('/proc/sys/kernel/osrelease', '5.15.194-perf'),
 			uptime_sec: uptime,
 			load1,
