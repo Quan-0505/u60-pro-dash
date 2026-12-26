@@ -1,0 +1,129 @@
+/* U60 Pro LuCI inline embed mode (?embed=1) */
+html.u60-luci-embed [data-slot="sidebar"],
+html.u60-luci-embed [data-slot="sidebar-gap"],
+html.u60-luci-embed [data-slot="sidebar-container"],
+html.u60-luci-embed [data-slot="sidebar-wrapper"] > aside,
+html.u60-luci-embed nav.shell-mobile-nav,
+html.u60-luci-embed header.console-header [data-sidebar="trigger"],
+html.u60-luci-embed header.console-header .md\:hidden {
+  display: none !important;
+}
+
+html.u60-luci-embed [data-slot="sidebar-inset"],
+html.u60-luci-embed main#workspace-main {
+  width: 100% !important;
+  max-width: 100% !important;
+  margin-left: 0 !important;
+}
+
+html.u60-luci-embed #u60-embed-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  flex-shrink: 0;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  cursor: pointer;
+  line-height: 1.1;
+}
+
+html.u60-luci-embed #u60-embed-brand:focus-visible {
+  outline: 2px solid var(--ring, var(--primary));
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+html.u60-luci-embed #u60-embed-brand img {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  object-fit: cover;
+  flex-shrink: 0;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+html.u60-luci-embed #u60-embed-brand .u60-eb-title {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+
+html.u60-luci-embed #u60-embed-brand .u60-eb-title span {
+  font-weight: 500;
+  color: var(--primary);
+}
+
+html.u60-luci-embed #u60-embed-brand .u60-eb-sub {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  color: var(--muted-foreground);
+}
+
+html.u60-luci-embed #u60-embed-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 28px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+html.u60-luci-embed #u60-embed-footer .u60-ef-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 500;
+}
+
+html.u60-luci-embed #u60-embed-footer .u60-ef-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--muted-foreground);
+  opacity: 0.55;
+  flex-shrink: 0;
+}
+
+html.u60-luci-embed #u60-embed-footer .u60-ef-dot.is-running {
+  background: var(--primary);
+  opacity: 1;
+}
+
+html.u60-luci-embed #u60-embed-footer .u60-ef-versions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11.5px;
+}
+
+html.u60-luci-embed #u60-embed-footer .u60-ef-sep {
+  opacity: 0.45;
+}
+
+html.u60-luci-embed main#workspace-main > div {
+  padding-bottom: 24px !important;
+}
+
+@media (max-width: 720px) {
+  html.u60-luci-embed #u60-embed-brand .u60-eb-sub {
+    display: none;
+  }
+  html.u60-luci-embed #u60-embed-brand img {
+    width: 30px;
+    height: 30px;
+  }
+}

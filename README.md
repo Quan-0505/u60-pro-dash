@@ -7,7 +7,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-64748b?style=for-the-badge" alt="License" /></a>
 </p>
 
-[简体中文](#简体中文) · [English](#english) · [DaedNext 部署指南](./daednext/README.md) · [定制说明](./custom/README.md)
+[简体中文](#简体中文) · [English](#english) · [DaedNext 部署指南](./daednext/README.md) · [appdpi 部署指南](./appdpi/README.md) · [定制说明](./custom/README.md)
 
 ---
 
@@ -60,7 +60,8 @@
 - **IPAv6.0 + Wi-Fi 7 WDI3 硬件加速**：打通主线 `ipa` DDR 硬件 NAT 与 `ath12k` WDI3 零拷贝卸载，支持 IPv4 NAT + IPv6 `nf_flowtable` 双栈加速，以及 2.4G / 5G / **6 GHz `320 MHz` (`EHT320`)** AP 并发。
 - **5G 基带深度协同与全栈语音**：原生 `AF_QIPCRTR` 双栈驻网、载波聚合与 3GPP RRC/NAS 信令解码、锁频/锁小区、双卡 IMEI 读取、5G VoNR / VoLTE 通话与 `lpac` eSIM 写卡管理。
 - **清爽定制与 Vantage 新主题**：版本统一为 `OpenWrt 25.12.7 -20261222-r1`，移除外部品牌域名与链接，默认使用本机管理地址 `http://192.168.0.1`；桌面端与手机端统一采用 Vantage 浅/深色响应式界面。
-- **内置 DaedNext (`v3.3.0`) 部署套件**：详见 [daednext/README.md](./daednext/README.md)，提供 8 份锁定 SHA-256 补丁（含 `sipa-rawip` RAW-IP 适配与 4 项 `kdae` 后端优化）、ARM64 交叉编译脚本、一键部署脚本与 **`状态 → Rust DAED`** Vantage 风格 LuCI 内嵌页。
+- **内置 DaedNext (`v3.3.0`) 部署套件**：详见 [daednext/README.md](./daednext/README.md)，提供 8 份锁定 SHA-256 补丁（含 `sipa-rawip` RAW-IP 适配与 4 项 `kdae` 后端优化）、ARM64 交叉编译脚本、一键部署脚本与 **`状态 → Rust DAED`** 可展开二级菜单 / 无侧栏 `?embed=1` 内嵌页。
+- **内置 appdpi 应用识别部署套件**：详见 [appdpi/README.md](./appdpi/README.md)，直接引用 [appdpi/appdpi](https://github.com/appdpi/appdpi) 上游纯 C 源码交叉编译打包，默认只读采集不干扰 `daed` / 防火墙，在 **`状态 → 应用识别`** 提供完整 10 页流量与设备分析视图。
 - **A/B 双槽位共存与物理 Reset (`GPIO 93`) 防砖**：A 槽完整保留原厂系统（长按电源键可互切），B 槽运行 OpenWrt `7.3.9` 并带 EL2 Gunyah 60 秒硬件看门狗、90 秒自检守护及开机按住 Reset 孔直入 Fastboot 救援机制。
 
 ### 快速开始
@@ -126,7 +127,8 @@ ssh root@192.168.0.1 'sh /tmp/install-u60pro.sh --bundle /tmp/daednext-u60pro-v3
 ├── boot-dual-slot/        # A/B 槽位控制 (u60-bootctl)、原厂菜单挂载与安装器模板
 ├── rootfs-overlay/        # OpenWrt 25.12.7 rootfs 覆盖层、管理视图与主题资源
 ├── native-screen/         # 320x480 60 FPS DRM/KMS 触屏 UI 与启动画面
-├── daednext/              # DaedNext v3.3.0 补丁锁、ARM64 编译脚本、Vantage LuCI 内嵌页与一键部署
+├── daednext/              # DaedNext v3.3.0 补丁锁、ARM64 编译脚本、Vantage LuCI 无侧栏内嵌页与一键部署
+├── appdpi/                # appdpi 纯 C 应用识别引擎源码拉取、ARM64 编译打包与只读安全部署套件
 ├── custom/                # 清爽化定制脚本与说明
 ├── src/                   # QMI WWAN、信令解码、VoNR/SIP、eUICC LPA 与 Slot A 引导补丁源码
 ├── configs/               # OpenWrt 25.12.7 构建配置
@@ -154,7 +156,8 @@ A pure-source **Mainline Linux `7.3.9`** + **OpenWrt `25.12.7`** dual-slot firmw
 - **IPAv6.0 + Wi-Fi 7 WDI3 Hardware Offload**: Native mainline `ipa` DDR hardware NAT and `ath12k` WDI3 hardware rings with dual-stack IPv4 NAT + IPv6 `nf_flowtable` offload, plus 2.4G / 5G / **6 GHz `320 MHz` (`EHT320`)** AP concurrency.
 - **Deep 5G Baseband & Voice Stack**: Native `AF_QIPCRTR` dual-stack sessions, NR/LTE carrier aggregation & 3GPP RRC/NAS signaling decoder, band/PCI locking, dual-SIM IMEI readout, 5G VoNR / VoLTE calls, and `lpac` eSIM management.
 - **Clean Customization & Vantage Theme**: Version branded as `OpenWrt 25.12.7 -20261222-r1`, external branding domains/links removed, local IP entry `http://192.168.0.1`, unified Vantage light/dark responsive UI across desktop and mobile.
-- **DaedNext (`v3.3.0`) Integration Kit**: See [daednext/README.md](./daednext/README.md) — 8 SHA-256-locked patches (including `sipa-rawip` and 4 backend optimizations from `kdae`), ARM64 cross-build script, one-command installer, and a Vantage-styled embedded LuCI page at **`Status -> Rust DAED`**.
+- **DaedNext (`v3.3.0`) Integration Kit**: See [daednext/README.md](./daednext/README.md) — 8 SHA-256-locked patches (including `sipa-rawip` and 4 backend optimizations from `kdae`), ARM64 cross-build script, one-command installer, and a sidebar-free `?embed=1` embedded LuCI submenu at **`Status -> Rust DAED`**.
+- **appdpi Application Identification Kit**: See [appdpi/README.md](./appdpi/README.md) — builds the pure-C engine, rulepacks, and 10-page LuCI panel directly from pinned [appdpi/appdpi](https://github.com/appdpi/appdpi) upstream source with safe read-only defaults.
 - **A/B Dual-Slot Coexistence & `GPIO 93` Fastboot Rescue**: Slot A keeps untouched Stock OS (long-press Power button to switch); Slot B runs OpenWrt `7.3.9` with an EL2 Gunyah 60s watchdog, 90s health supervisor, and pre-kernel Reset-pinhole Fastboot entry.
 
 ### Quick Start
@@ -220,7 +223,8 @@ Open `http://192.168.0.1` -> **`Status -> Rust DAED`** (hard refresh `Ctrl+F5` i
 ├── boot-dual-slot/        # A/B slot controller (u60-bootctl), Stock hooks & installer template
 ├── rootfs-overlay/        # OpenWrt 25.12.7 rootfs overlay, management views & theme assets
 ├── native-screen/         # 320x480 60 FPS DRM/KMS touchscreen UI & bootsplash
-├── daednext/              # DaedNext v3.3.0 patchset, ARM64 build script, Vantage LuCI view & installer
+├── daednext/              # DaedNext v3.3.0 patchset, ARM64 build script, sidebar-free LuCI embed & installer
+├── appdpi/                # appdpi pure-C DPI source fetcher, ARM64 build bundler & read-only installer
 ├── custom/                # Branding cleanup overlay & notes
 ├── src/                   # QMI WWAN, signaling, VoNR/SIP, eUICC LPA & Slot A patcher sources
 ├── configs/               # OpenWrt 25.12.7 build configurations
@@ -238,6 +242,7 @@ Open `http://192.168.0.1` -> **`Status -> Rust DAED`** (hard refresh `Ctrl+F5` i
 - **[Jack-bin183/Mwrt-Mu5250](https://github.com/Jack-bin183/Mwrt-Mu5250)** — U60 Pro (`MU5250`) 主线 Linux `7.3.9`、IPAv6.0/WDI3、5G 基带与双槽位纯源码上游 / Primary pure-source upstream for U60 Pro (`MU5250`)
 - **[Jack-bin183/openwrt-Mu5250](https://github.com/Jack-bin183/openwrt-Mu5250)** — U60 Pro 用户态 OpenWrt 方案 / Userspace OpenWrt approach for U60 Pro
 - **[ksong008/DaedNext](https://github.com/ksong008/DaedNext)** & **[ksong008/DaeNext](https://github.com/ksong008/DaeNext)** — DaedNext WebUI 与原生 Rust eBPF 引擎 / DaedNext WebUI & native Rust eBPF engine
+- **[appdpi/appdpi](https://github.com/appdpi/appdpi)** — 纯 C 设备级应用识别与流量统计引擎及 LuCI 面板（MIT） / Pure-C DPI & traffic stats engine and LuCI panel (MIT)
 - **[daeuniverse/dae](https://github.com/daeuniverse/dae)** & **[olicesx/dae (kdae)](https://github.com/olicesx/dae/tree/kdae)** — 原版 `dae` 架构与 `kdae` 后端优化 / Original `dae` architecture & `kdae` backend optimizations
 - **[Quan-0505/rust-daed](https://github.com/Quan-0505/rust-daed)** — 锁定补丁集与多平台构建打包规范 / Locked patchset & multi-target packaging pipeline
 - **[OpenWrt](https://github.com/openwrt/openwrt)** & **[Linux Kernel](https://www.kernel.org/)** — 底层开源路由与内核生态 / Core router OS & kernel ecosystem

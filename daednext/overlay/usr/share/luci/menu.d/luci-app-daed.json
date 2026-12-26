@@ -4,7 +4,95 @@
 		"order": 65,
 		"action": {
 			"type": "view",
-			"path": "daed/index"
+			"path": "daed/console"
+		},
+		"depends": {
+			"acl": [ "luci-mod-system-init" ]
+		}
+	},
+	"admin/status/daed/overview": {
+		"title": "总览",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "daed/console"
+		},
+		"depends": {
+			"acl": [ "luci-mod-system-init" ]
+		}
+	},
+	"admin/status/daed/log": {
+		"title": "日志",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "daed/console"
+		},
+		"depends": {
+			"acl": [ "luci-mod-system-init" ]
+		}
+	},
+	"admin/status/daed/config": {
+		"title": "配置",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "daed/console"
+		},
+		"depends": {
+			"acl": [ "luci-mod-system-init" ]
+		}
+	},
+	"admin/status/daed/dns": {
+		"title": "DNS",
+		"order": 40,
+		"action": {
+			"type": "view",
+			"path": "daed/console"
+		},
+		"depends": {
+			"acl": [ "luci-mod-system-init" ]
+		}
+	},
+	"admin/status/daed/routing": {
+		"title": "路由",
+		"order": 50,
+		"action": {
+			"type": "view",
+			"path": "daed/console"
+		},
+		"depends": {
+			"acl": [ "luci-mod-system-init" ]
+		}
+	},
+	"admin/status/daed/group": {
+		"title": "群组",
+		"order": 60,
+		"action": {
+			"type": "view",
+			"path": "daed/console"
+		},
+		"depends": {
+			"acl": [ "luci-mod-system-init" ]
+		}
+	},
+	"admin/status/daed/node": {
+		"title": "节点",
+		"order": 70,
+		"action": {
+			"type": "view",
+			"path": "daed/console"
+		},
+		"depends": {
+			"acl": [ "luci-mod-system-init" ]
+		}
+	},
+	"admin/status/daed/subscription": {
+		"title": "订阅",
+		"order": 80,
+		"action": {
+			"type": "view",
+			"path": "daed/console"
 		},
 		"depends": {
 			"acl": [ "luci-mod-system-init" ]

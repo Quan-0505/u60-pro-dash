@@ -1,0 +1,7 @@
+{
+  "repository": "https://github.com/appdpi/appdpi.git",
+  "default_branch": "main",
+  "revision": "22cba133e0ed72febf1aa29b1ae960f97bf9fe31",
+  "license": "MIT",
+  "notes": "Pure-C DPI engine, rulepacks, and LuCI panel built directly from upstream source."
+}

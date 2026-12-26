@@ -1,0 +1,89 @@
+#!/bin/sh /etc/rc.common
+# MU5250. Read-only detection by default. No tc changes or firewall reset.
+START=94
+STOP=10
+USE_PROCD=1
+PROG=/usr/bin/appdpi
+
+start_service() {
+    local active iface base output key opt val level geo db geo_files more log_on log_val pack
+    [ -x "$PROG" ] || return 1
+    config_load appdpi
+    config_get_bool active main enabled 1
+    [ "$active" = 1 ] || return 0
+    config_get iface main iface br-lan
+    case "$iface" in ''|auto) iface=br-lan ;; *[!a-zA-Z0-9_.-]*) return 1;; esac
+    config_get base persist dir /etc/appdpi/state
+    case "$base" in /etc/appdpi/state|/var/run/appdpi/state|/tmp/run/appdpi/state) ;; *) base=/etc/appdpi/state;; esac
+    output=/var/run/appdpi/status.json
+    umask 077
+    mkdir -p /var/run/appdpi "$base" || return 1
+    set -- capture --iface "$iface" --rulepack /etc/appdpi/appdpi.rulepack --persist "$base" \
+            --out "$output" --block-mode none --traffic-bytes 8388608 --top 80
+    for key in idle fact_cap total_max detail_max report snaplen max_flows memory_max log_level async_ctl;do
+        config_get val main "$key"
+        case "$val" in ''|*[!0-9]*) continue;; esac
+        opt=$(echo "$key"|tr '_' '-')
+        set -- "$@" "--$opt" "$val"
+    done
+    for key in series_keep series_interval traffic_keep traffic_max;do
+        config_get val persist "$key"
+        case "$val" in ''|*[!0-9]*) continue;; esac
+        opt=$(echo "$key"|tr '_' '-')
+        set -- "$@" "--$opt" "$val"
+    done
+    for key in series_dir traffic_dir;do
+        config_get val persist "$key"
+        case "$val" in /etc/appdpi/*|/tmp/*|/mnt/*) ;; *) continue;; esac
+        case "$val" in *..*) continue;; esac
+        opt=$(echo "$key"|tr '_' '-')
+        mkdir -p "$val" || return 1
+        set -- "$@" "--$opt" "$val"
+    done
+    [ ! -f /tmp/dhcp.leases ] || set -- "$@" --leases /tmp/dhcp.leases
+    [ ! -s /etc/appdpi/user.rulepack ] || set -- "$@" --userpack /etc/appdpi/user.rulepack
+    config_get_bool pack main url_lib 1
+    if [ "$pack" = 1 ] && [ -s /etc/appdpi/appdpi.urlpack ];then
+        set -- "$@" --urlpack /etc/appdpi/appdpi.urlpack
+    fi
+    config_get_bool val main linklocal 0
+    [ "$val" != 1 ] || set -- "$@" --linklocal
+    config_get_bool geo geoip enabled 0
+    if [ "$geo" = 1 ];then
+        config_get geo_files geoip db
+        config_get more geoip override
+        for db in $more $geo_files;do
+            case "$db" in *..*) continue;; /etc/appdpi/geoip/*)
+                if [ -s "$db" ];then set -- "$@" --geoip "$db";fi;;
+            esac
+        done
+        config_get val cdn file /etc/appdpi/cdn.txt
+        [ "$val" != /etc/appdpi/cdn.txt ] || [ ! -s "$val" ] || set -- "$@" --cdn "$val"
+    fi
+    for key in ip flow app domain peer dns;do
+        config_get_bool log_on log "${key}_enabled" 0
+        config_get log_val log "$key" 0
+        [ "$log_on" = 1 ] || log_val=-1
+        set -- "$@" "--log-$key" "$log_val"
+    done
+    for key in syslog dir http spool token gzip keep spool_max_mb spool_merge_mb;do
+        config_get val log "$key"
+        [ -n "$val" ] || continue
+        opt=$(echo "$key"|tr '_' '-')
+        set -- "$@" "--log-$opt" "$val"
+    done
+    procd_open_instance
+    procd_set_param command "$PROG" "$@"
+    procd_set_param respawn 3600 5 5
+    procd_set_param limits nofile="4096 4096" core="0 0"
+    procd_set_param term_timeout 12
+    procd_set_param stderr 0
+    procd_set_param stdout 0
+    procd_close_instance
+}
+reload_service() {
+    procd_send_signal appdpi '*' HUP
+}
+service_triggers() {
+    procd_add_reload_trigger appdpi
+}

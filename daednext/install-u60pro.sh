@@ -163,8 +163,27 @@ if [ -d "$OVERLAY_DIR" ]; then
   chmod 755 /etc/init.d/daed /usr/libexec/u60-switch-proxy
   chmod 644 /usr/share/luci/menu.d/luci-app-daed.json \
     /usr/share/rpcd/acl.d/luci-app-daed.json \
-    /www/luci-static/resources/view/daed/index.js
+    /www/luci-static/resources/view/daed/index.js \
+    /www/luci-static/resources/view/daed/panel.js \
+    /www/luci-static/resources/view/daed/console.js
+  [ -f /usr/share/daed/web/embed-luci.css ] && chmod 644 /usr/share/daed/web/embed-luci.css || true
+  [ -f /usr/share/daed/web/embed-luci.js ] && chmod 644 /usr/share/daed/web/embed-luci.js || true
   chmod 640 /usr/share/daed/u60pro-example.dae
+fi
+
+if [ -f /usr/share/daed/web/index.html ] && ! grep -q 'embed-luci.css' /usr/share/daed/web/index.html; then
+  echo "==> Injecting LuCI inline embed loader into /usr/share/daed/web/index.html..."
+  awk '
+    /<\/head>/ && !done {
+      print "    <script>(function(){var s=location.search||'''''',h=location.hash||'''''';if(/[?&]embed=1(?:&|$)/.test(s)||/[?&]embed=1(?:&|$)/.test(h)){document.documentElement.classList.add('''u60-luci-embed''');}})();</script>"
+      print "    <link rel=\"stylesheet\" href=\"./embed-luci.css?v=1\">"
+      print "    <script defer src=\"./embed-luci.js?v=1\"></script>"
+      done=1
+    }
+    { print }
+  ' /usr/share/daed/web/index.html > /usr/share/daed/web/index.html.new
+  chmod 644 /usr/share/daed/web/index.html.new
+  mv -f /usr/share/daed/web/index.html.new /usr/share/daed/web/index.html
 fi
 
 echo "==> Validating template and starting daed..."
