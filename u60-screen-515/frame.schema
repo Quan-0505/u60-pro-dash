@@ -1,0 +1,5 @@
+# Numeric values use signed 32-bit integers. Text fields are UTF-8 with a trailing NUL.
+i32 page theme battery brightness charging external bypass airplane data_on online bars registered rsrp sinr10 bandwidth clients temp rate_known wifi_ready cpu wifi5 split hst roaming rev_chg
+i32[48] rx tx
+str[80] carrier ssid today month power radio detail mihomo mesh
+str[24] rat band wifiband

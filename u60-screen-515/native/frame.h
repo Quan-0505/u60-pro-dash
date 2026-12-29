@@ -1,0 +1,44 @@
+#pragma once
+#include <stdint.h>
+typedef struct {
+    int32_t page;
+    int32_t theme;
+    int32_t battery;
+    int32_t brightness;
+    int32_t charging;
+    int32_t external;
+    int32_t bypass;
+    int32_t airplane;
+    int32_t data_on;
+    int32_t online;
+    int32_t bars;
+    int32_t registered;
+    int32_t rsrp;
+    int32_t sinr10;
+    int32_t bandwidth;
+    int32_t clients;
+    int32_t temp;
+    int32_t rate_known;
+    int32_t wifi_ready;
+    int32_t cpu;
+    int32_t wifi5;
+    int32_t split;
+    int32_t hst;
+    int32_t roaming;
+    int32_t rev_chg;
+    int32_t rx[48];
+    int32_t tx[48];
+    char carrier[80];
+    char ssid[80];
+    char today[80];
+    char month[80];
+    char power[80];
+    char radio[80];
+    char detail[80];
+    char mihomo[80];
+    char mesh[80];
+    char rat[24];
+    char band[24];
+    char wifiband[24];
+} Frame;
+_Static_assert(sizeof(Frame)==1276,"frame ABI");

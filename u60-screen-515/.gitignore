@@ -1,0 +1,7 @@
+/target/
+/appearance.json
+/screenshots/
+/.screen-private/
+/target
+/native/out
+__pycache__/
