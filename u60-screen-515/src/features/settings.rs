@@ -364,7 +364,16 @@ pub fn page(id: &str, readings: &Data) -> Page {
                     30,
                 ),
             ];
-            p.row(crate::i18n::tr("策略状态"), &d["status"]["state"]);
+            let oos_st = match d["status"]["state"].as_str() {
+                Some("idle") => serde_json::json!(crate::i18n::tr("空闲待命")),
+                Some("active" | "monitoring" | "watching") => serde_json::json!(crate::i18n::tr("监测中")),
+                Some("probing" | "searching") => serde_json::json!(crate::i18n::tr("搜索探测中")),
+                Some("sleeping" | "quiet" | "paused") => serde_json::json!(crate::i18n::tr("省电静默中")),
+                Some("recovering") => serde_json::json!(crate::i18n::tr("正在恢复")),
+                Some("disabled" | "off") => serde_json::json!(crate::i18n::tr("已停用")),
+                _ => d["status"]["state"].clone(),
+            };
+            p.row(crate::i18n::tr("策略状态"), &oos_st);
         }
         "watchdog" => {
             p.fields = vec![
@@ -375,8 +384,23 @@ pub fn page(id: &str, readings: &Data) -> Page {
                     &d["allow_reboot"],
                 ),
             ];
-            p.row(crate::i18n::tr("探测来源"), &d["status"]["probe_source"]);
-            p.row(crate::i18n::tr("恢复状态"), &d["status"]["state"]);
+            let ps_zh = match d["status"]["probe_source"].as_str() {
+                Some("none") => serde_json::json!(crate::i18n::tr("未启用")),
+                Some("gateway") => serde_json::json!(crate::i18n::tr("默认网关")),
+                Some("dns") => serde_json::json!(crate::i18n::tr("DNS 探测")),
+                Some("custom") => serde_json::json!(crate::i18n::tr("自定义目标")),
+                _ => d["status"]["probe_source"].clone(),
+            };
+            let wd_st = match d["status"]["state"].as_str() {
+                Some("idle") => serde_json::json!(crate::i18n::tr("空闲待命")),
+                Some("active" | "monitoring" | "watching") => serde_json::json!(crate::i18n::tr("监测中")),
+                Some("probing" | "searching") => serde_json::json!(crate::i18n::tr("探测中")),
+                Some("recovering") => serde_json::json!(crate::i18n::tr("正在恢复")),
+                Some("disabled" | "off") => serde_json::json!(crate::i18n::tr("已停用")),
+                _ => d["status"]["state"].clone(),
+            };
+            p.row(crate::i18n::tr("探测来源"), &ps_zh);
+            p.row(crate::i18n::tr("恢复状态"), &wd_st);
         }
         "tailscale-config" => {
             let mut idle = Field::choice(

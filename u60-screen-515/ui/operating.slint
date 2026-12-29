@@ -82,7 +82,7 @@ export component OperatingControls inherits VerticalLayout {
             x: parent.width - 54px; y: 15px; width: 40px; height: 22px; border-radius: 11px;
             background: root.wifi == 1 ? Palette.accent : Palette.line;
             opacity: root.enabled && root.wifi >= 0 ? 1 : 0.4;
-            Rectangle { x: root.wifi == 1 ? 20px : 2px; y: 2px; width: 18px; height: 18px; border-radius: 9px; background: #fff; }
+            Rectangle { x: root.wifi == 1 ? 20px : 2px; y: 2px; width: 18px; height: 18px; border-radius: 9px; background: #fff; border-width: (!Palette.dark && root.wifi != 1) ? 1px : 0px; border-color: #0f172a22; }
         }
         TouchArea {
             enabled: root.enabled && root.wifi >= 0;
@@ -99,7 +99,7 @@ export component OperatingControls inherits VerticalLayout {
             x: parent.width - 54px; y: 17px; width: 40px; height: 22px; border-radius: 11px;
             background: root.airplane == 1 ? Palette.accent : Palette.line;
             opacity: root.enabled && root.airplane >= 0 ? 1 : 0.4;
-            Rectangle { x: root.airplane == 1 ? 20px : 2px; y: 2px; width: 18px; height: 18px; border-radius: 9px; background: #fff; }
+            Rectangle { x: root.airplane == 1 ? 20px : 2px; y: 2px; width: 18px; height: 18px; border-radius: 9px; background: #fff; border-width: (!Palette.dark && root.airplane != 1) ? 1px : 0px; border-color: #0f172a22; }
         }
         TouchArea {
             enabled: root.enabled && root.airplane >= 0;
@@ -143,7 +143,7 @@ export component OperatingControls inherits VerticalLayout {
     }
     if root.page == "quick-controls": HorizontalLayout {
         height: 40px; spacing: 8px;
-        for link in [{id:"wifi",title:@tr("Wi-Fi 设置")},{id:"mobile-modes",title:@tr("移动网络")},{id:"power-save",title:@tr("电源与电池")}]: Rectangle {
+        for link in [{id:"wifi",title:@tr("Wi-Fi 设置")},{id:"mobile-modes",title:@tr("移动网络")},{id:"power",title:@tr("电源与电池")}]: Rectangle {
             horizontal-stretch: 1; border-radius: 10px;
             background: Palette.surface; border-width: 1px; border-color: Palette.rim;
             Label { text: link.title; font-size: 12px; font-weight: 600; color: Palette.accent-ink; horizontal-alignment: center; vertical-alignment: center; }

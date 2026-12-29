@@ -246,28 +246,49 @@ pub fn page(id: &str, readings: &Data) -> Page {
             )
             .into();
         }
-        "upnp" => p.fields.push(bit(
-            "upnp_switch",
-            crate::i18n::tr("UPnP 自动映射"),
-            first(d, &["upnp_switch", "enable_upnp", "enable"]),
-        )),
+        "upnp" => {
+            if d["supported"] == false {
+                p.row("功能状态", &json!("当前 5.15 固件未开放此开关"));
+                p.note = "当前固件未开放 UPnP 管理开关，如需端口转发请前往「端口转发」页面配置。".into();
+            } else {
+                p.fields.push(bit(
+                    "upnp_switch",
+                    crate::i18n::tr("UPnP 自动映射"),
+                    first(d, &["upnp_switch", "enable_upnp", "enable"]),
+                ));
+            }
+        }
         "qos" => {
-            p.fields.push(bit(
-                "qos_switch",
-                crate::i18n::tr("QoS 流量优先级"),
-                &d["qos_switch"],
-            ));
-            p.note =
-                crate::i18n::tr("使用固件自带策略。此接口不支持自定义单设备带宽与优先级。").into();
+            if d["supported"] == false {
+                p.row("功能状态", &json!("当前 5.15 固件未开放此开关"));
+                p.note = "当前固件未开放 QoS 开关；可在「移动网络模式」中查看可用策略。".into();
+            } else {
+                p.fields.push(bit(
+                    "qos_switch",
+                    crate::i18n::tr("QoS 流量优先级"),
+                    &d["qos_switch"],
+                ));
+                p.note =
+                    crate::i18n::tr("使用固件自带策略。此接口不支持自定义单设备带宽与优先级。").into();
+            }
         }
         "vpn" => {
+            let has_obj = d.as_object().is_some_and(|o| !o.is_empty());
+            let mut omitted = false;
             for (key, label) in [
                 ("l2tp_passthrough", crate::i18n::tr("L2TP 穿透")),
                 ("pptp_passthrough", crate::i18n::tr("PPTP 穿透")),
                 ("ipsec_passthrough", crate::i18n::tr("IPsec 穿透")),
                 ("alg_sip_enable", "SIP ALG"),
             ] {
+                if has_obj && d[key].is_null() {
+                    omitted = true;
+                    continue;
+                }
                 p.fields.push(bit(key, label, &d[key]));
+            }
+            if omitted {
+                p.note = "当前固件仅开放 SIP ALG 开关，隧道穿透由内核默认转发处理。".into();
             }
         }
         "dns-config" | "doh" => {
@@ -465,15 +486,10 @@ pub fn plan(id: &str, action: &str, p: &Page, readings: &Data) -> Result<Plan> {
             );
         }
         "qos" => put("/api/router/qos", p.changed(&["qos_switch"])?),
-        "vpn" => put(
-            "/api/router/vpn",
-            p.changed(&[
-                "l2tp_passthrough",
-                "pptp_passthrough",
-                "ipsec_passthrough",
-                "alg_sip_enable",
-            ])?,
-        ),
+        "vpn" => {
+            let keys: Vec<&str> = p.fields.iter().map(|f| f.key.as_str()).collect();
+            put("/api/router/vpn", p.changed(&keys)?);
+        }
         _ => anyhow::bail!("{}", crate::i18n::tr("操作不存在。")),
     }
     let mut plan = Plan::many(requests);

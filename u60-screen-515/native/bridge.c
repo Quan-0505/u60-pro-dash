@@ -94,14 +94,33 @@ static int u60_render_core(const Frame *p,size_t n,gfx_ctx_t **out_g) {
     s.registered=p->registered;s.bars=p->bars;s.rsrp=p->rsrp;s.sinr=p->sinr10/10.0;
     s.bw_mhz=p->bandwidth;s.temp_bat=p->temp;s.cpu_pct=p->cpu;
     s.hst_mode=p->hst;s.roaming=p->roaming;s.rev_chg_mode=p->rev_chg;
+    s.otg_out=(p->rev_chg>0)?1:0;
+    if(p->sim_slot==1){s.has_internal_sim=1;strcpy(s.current_sim,"external");}
+    else if(p->sim_slot==2){s.has_internal_sim=1;strcpy(s.current_sim,"internal");}
     s.unit_mb_s=0;s.wf_en[p->wifi5?1:0]=p->wifi_ready;
     strcpy(s.sim_state,"unknown");
     snprintf(s.rat,sizeof(s.rat),"%.15s",p->rat);
     snprintf(s.operator_zh,sizeof(s.operator_zh),"%.63s",p->carrier);
     snprintf(s.operator_short,sizeof(s.operator_short),"%.63s",p->carrier);
-    snprintf(s.band,sizeof(s.band),"%.23s",p->band);
+    snprintf(s.band,sizeof(s.band),"%.31s",p->band);
+    if(p->ca_cnt>=2 && p->band[0]){
+        const char *bp=p->band;
+        while(*bp && s.carrier_n<MAX_CARRIERS){
+            while(*bp=='+'||*bp==' ')bp++;
+            if(!*bp)break;
+            size_t ti=0;
+            u60_carrier_t *c=&s.carriers[s.carrier_n];
+            while(*bp && *bp!='+' && *bp!=' ' && ti+1<sizeof(c->band)) c->band[ti++]=*bp++;
+            c->band[ti]=0;
+            while(*bp && *bp!='+')bp++;
+            if(ti>0){
+                strcpy(c->rat,(c->band[0]=='n'||c->band[0]=='N')?"NR":"LTE");
+                s.carrier_n++;
+            }
+        }
+    }
     snprintf(s.power_mode,sizeof(s.power_mode),"%s",
-             p->rev_chg?"reverse":(p->bypass?"direct":(p->charging?"charging":"battery")));
+             p->rev_chg?"otg":(p->bypass?"direct":(p->charging?"charging":"battery")));
     for(int i=0;i<HIST_LEN;i++) { s.rx_hist[i]=p->rx[i];s.tx_hist[i]=p->tx[i]; }
     s.rx_bps=1000L*p->rx[HIST_LEN-1];s.tx_bps=1000L*p->tx[HIST_LEN-1];
     const gfx_theme_t *t=gfx_get_theme(s.theme_idx);

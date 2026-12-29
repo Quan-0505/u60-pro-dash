@@ -2,7 +2,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{fs, io::Write, path::Path};
 
-#[path = "../supplement/shared/screen_preferences.rs"]
+#[path = "../../shared/screen_preferences.rs"]
 pub mod shared;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

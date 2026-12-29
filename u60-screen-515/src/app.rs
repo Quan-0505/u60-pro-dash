@@ -745,7 +745,7 @@ impl State {
             && !ui.get_pin_visible()
             && self.page == "overview"
             && ui.get_view() == 0
-            && self.prefs.home.show_wifi;
+            && (!ui.get_vantage_classic() || self.prefs.home.show_wifi);
         let Some(agent) = &mut self.agent else {
             self.wifi.demo(ui, wifi_active);
             self.home.render(ui, &self.prefs.home, None);
@@ -891,6 +891,7 @@ impl State {
             snapshot.authenticated && snapshot.status == crate::agent::Status::Live;
         let home_visible = active && ui.get_view() == 0;
         let lock_visible = !ui.get_asleep() && self.security.locked && !ui.get_pin_visible();
+        self.home.set_vantage_active(!ui.get_vantage_classic());
         self.home.tick(
             agent,
             (summaries_live && (home_visible || (lock_visible && !ui.get_vantage_classic()))).then_some(&self.prefs.home),
@@ -909,7 +910,8 @@ impl State {
         self.home.m5.update(visible);
         if self.home.m5.enabled {
             self.home.render(ui, &self.prefs.home, Some(&snapshot));
-            self.vantage.refresh(ui,&snapshot,&self.home.usage("day"),&self.home.usage("month"));
+            let (tp, tw) = self.home.quota_state();
+            self.vantage.refresh(ui,&snapshot,&self.home.usage("day"),&self.home.usage("month"),(tp,tw,self.home.sim_slot()));
             if on_network {
                 let p=crate::m5::panel(self.home.m5.value());
                 self.render_m5(ui,p);
@@ -919,7 +921,8 @@ impl State {
         ui.set_tailnet_status(self.network.label().into());
         ui.set_tailnet_online(self.network.online());
         self.home.render(ui, &self.prefs.home, Some(&snapshot));
-        self.vantage.refresh(ui,&snapshot,&self.home.usage("day"),&self.home.usage("month"));
+        let (tp, tw) = self.home.quota_state();
+        self.vantage.refresh(ui,&snapshot,&self.home.usage("day"),&self.home.usage("month"),(tp,tw,self.home.sim_slot()));
         let rows = self.network.rows(&self.prefs.probe_target);
         if rows != self.network_rows {
             self.network_rows = rows.clone();
@@ -1138,6 +1141,7 @@ impl State {
                             ("0", "1") | ("1", "0") | ("false", "true") | ("true", "false")
                         );
                     let is_segmented = !is_binary_toggle
+                        && self.features.id != "proxy-groups"
                         && (2..=4).contains(&f.choices.len())
                         && f.choices.iter().all(|c| c.label.chars().count() <= 8);
                     let is_stepper = f.choices.is_empty() && !f.secret && f.range.is_some();
@@ -1192,6 +1196,8 @@ impl State {
                             "quota_gb" => format!("{base} GB"),
                             "warning_percent" | "charge_limit" | "charge_val" | "hysteresis" | "charge_recover" => format!("{base}%"),
                             "reset_day" => format!("{base} 日"),
+                            "timeout" if self.features.id == "at-terminal" => format!("{base} 秒"),
+                            "poll_interval_secs" => format!("{base} 秒"),
                             "timeout" | "grace_min" | "probe_every_min" | "probe_window_min" => format!("{base} 分"),
                             _ => base,
                         }
@@ -1546,58 +1552,74 @@ impl App {
                 s.vantage.prepare_page(&u, locked);
             }
         });
-        bind!(on_vantage_bar_gesture, |s, u, x, _y, dx, dy| {
+        bind!(on_vantage_bar_gesture, |s, u, _x, _y, dx, dy| {
             if u.get_asleep() || u.get_locked() || u.get_pin_visible() || u.get_vantage_classic()
                 || u.get_wifi_expanded() || u.get_choice_visible() || u.get_confirm_visible()
                 || u.get_editor_visible() || u.get_power_menu_visible() || !u.get_message().is_empty() {
                 return;
             }
-            if dy >= 34.0 && dy.abs() > dx.abs() {
+            if (dy >= 34.0 && dy.abs() > dx.abs()) || (dx.abs() <= 16.0 && dy.abs() <= 16.0) {
                 s.vantage.page = 4;
+                u.set_vantage_page(4);
                 u.set_vantage_shade_target(0.0);
                 u.set_vantage_animating(true);
-                s.history.clear();
-                let _ = s.show(&u, "overview", false);
-                let locked = s.security.locked;
-                s.vantage.prepare_page(&u, locked);
-            } else if dx.abs() <= 16.0 && dy.abs() <= 16.0 && x >= 170.0 && s.page != "quick-controls" {
-                let _ = s.show(&u, "quick-controls", true);
+                if u.get_view() == 0 {
+                    let locked = s.security.locked;
+                    s.vantage.prepare_page(&u, locked);
+                } else {
+                    s.vantage.sync_subpage(&u);
+                }
             }
         });
         bind!(on_vantage_motion, |s,u,x,y,dx,dy| {
             use crate::vantage::Action::*;
-            if u.get_asleep() || u.get_view()!=0 || !u.get_vantage_ready() || u.get_vantage_classic()
+            if u.get_asleep() || (u.get_view()!=0 && s.vantage.page!=4) || !u.get_vantage_ready() || u.get_vantage_classic()
                 || u.get_wifi_expanded() || u.get_pin_visible() || !u.get_message().is_empty()
                 || u.get_vantage_page()!=s.vantage.page || !u.get_connection_live() {return;}
             let prev_page = s.vantage.page;
+            let on_sub = u.get_view() != 0;
             let action=crate::vantage::action(prev_page,x as i32,y as i32,dx as i32,dy as i32);
             match action {
                 Page(page)=>{
-                    s.vantage.page=page;
-                    if page == 4 {
-                        u.set_vantage_shade_target(0.0);
+                    if prev_page == 4 && on_sub {
+                        let home = u.get_vantage_home_page().clamp(0, 2);
+                        s.vantage.page = home;
+                        u.set_vantage_page(home);
+                        u.set_vantage_shade_target(-480.0);
                         u.set_vantage_animating(true);
+                        s.vantage.sync_subpage(&u);
                     } else {
-                        if prev_page == 4 {
-                            u.set_vantage_shade_target(-480.0);
+                        s.vantage.page=page;
+                        if page == 4 {
+                            u.set_vantage_shade_target(0.0);
                             u.set_vantage_animating(true);
-                        } else if (0..=2).contains(&page) && page != prev_page && u.get_vantage_page_x().abs() < 1.0 {
-                            // Tap-driven page switch (dots or signal card): glide smoothly into place.
-                            let dir = if (prev_page + 1) % 3 == page { 280.0 } else { -280.0 };
-                            u.set_vantage_page_x(dir);
-                            u.set_vantage_animating(true);
+                        } else {
+                            if prev_page == 4 {
+                                u.set_vantage_shade_target(-480.0);
+                                u.set_vantage_animating(true);
+                            } else if (0..=2).contains(&page) && page != prev_page && u.get_vantage_page_x().abs() < 1.0 {
+                                // Tap-driven page switch (dots or signal card): glide smoothly into place.
+                                let dir = if (prev_page + 1) % 3 == page { 280.0 } else { -280.0 };
+                                u.set_vantage_page_x(dir);
+                                u.set_vantage_animating(true);
+                            }
+                            if (0..=2).contains(&page) {
+                                u.set_vantage_home_page(page);
+                            }
                         }
-                        if (0..=2).contains(&page) {
-                            u.set_vantage_home_page(page);
-                        }
+                        let locked = s.security.locked;
+                        s.vantage.prepare_page(&u, locked);
                     }
-                    let locked = s.security.locked;
-                    s.vantage.prepare_page(&u, locked);
                 }
                 Open(id)=>{
                     if prev_page == 4 {
                         u.set_vantage_shade_y(-480.0);
                         u.set_vantage_shade_target(-480.0);
+                        if on_sub {
+                            let home = u.get_vantage_home_page().clamp(0, 2);
+                            s.vantage.page = home;
+                            u.set_vantage_page(home);
+                        }
                     }
                     if let Err(e)=s.show(&u,id,true){u.set_message(e.to_string().into());}
                 }
@@ -1605,8 +1627,14 @@ impl App {
                     s.prefs.dark=!s.prefs.dark;
                     s.prefs.follow_system=false;
                     s.persist(&u);
-                    let locked = s.security.locked;
-                    s.vantage.prepare_page(&u, locked);
+                    if prev_page == 4 && on_sub {
+                        s.vantage.page = 4;
+                        u.set_vantage_page(4);
+                        s.vantage.sync_subpage(&u);
+                    } else {
+                        let locked = s.security.locked;
+                        s.vantage.prepare_page(&u, locked);
+                    }
                 }
                 Wallpaper=>{
                     if s.prefs.dark && s.vantage.night==2 {s.prefs.dark=false;}
@@ -1614,24 +1642,40 @@ impl App {
                     s.vantage.save_night();
                     s.prefs.follow_system=false;
                     s.persist(&u);
-                    let locked = s.security.locked;
-                    s.vantage.prepare_page(&u, locked);
+                    if prev_page == 4 && on_sub {
+                        s.vantage.page = 4;
+                        u.set_vantage_page(4);
+                        s.vantage.sync_subpage(&u);
+                    } else {
+                        let locked = s.security.locked;
+                        s.vantage.prepare_page(&u, locked);
+                    }
                 }
                 Brightness(n)=>{
                     s.prefs.brightness=n as u8;
                     s.persist(&u);
-                    let locked = s.security.locked;
-                    s.vantage.prepare_page(&u, locked);
+                    if prev_page == 4 && on_sub {
+                        s.vantage.page = 4;
+                        u.set_vantage_page(4);
+                        s.vantage.sync_subpage(&u);
+                    } else {
+                        let locked = s.security.locked;
+                        s.vantage.prepare_page(&u, locked);
+                    }
                 }
                 Classic=>{
                     u.set_vantage_classic(true);
                     u.global::<Palette>().set_vantage_mode(false);
                     u.set_can_back(false);
                     s.vantage.clear(&u);
+                    if on_sub {
+                        s.history.clear();
+                        let _ = s.show(&u, "overview", false);
+                    }
                 }
-                WifiCode if u.get_home_wifi_ready() && u.get_home_show_wifi()=>u.set_wifi_expanded(true),
-                WifiKey if u.get_home_wifi_ready() && u.get_home_show_wifi()=>s.wifi.toggle_password(&u),
-                WifiBand if u.get_home_wifi_switchable() && u.get_home_show_wifi()=>s.wifi.switch_band(&u),
+                WifiCode if u.get_home_wifi_ready()=>u.set_wifi_expanded(true),
+                WifiKey if u.get_home_wifi_ready()=>s.wifi.toggle_password(&u),
+                WifiBand if u.get_home_wifi_switchable()=>s.wifi.switch_band(&u),
                 WifiBand|WifiCode|WifiKey=>{let _=s.show(&u,"wifi-master",true);}
                 Ignore=>{}
             }
@@ -2377,7 +2421,7 @@ mod navigation_tests {
     fn all_existing_capabilities_match_the_approved_product_roots() {
         let c = Catalog::load().unwrap();
         let agreed: Vec<Value> =
-            serde_json::from_str(include_str!("../supplement/design/product-ui/src/features.json"))
+            serde_json::from_str(include_str!("../../design/product-ui/src/features.json"))
                 .unwrap();
         assert_eq!(agreed.len(), 82);
         assert_eq!(c.features.len(), agreed.len() + 3);

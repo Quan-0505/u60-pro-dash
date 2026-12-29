@@ -55,14 +55,15 @@ export component TrendCard inherits Rectangle {
 
 export component MeterGrid inherits Rectangle {
     in property <[Meter]> rows;
+    property <bool> single: root.rows.length == 1;
     height: ceil(root.rows.length / 2) * 56px;
     for row[index] in root.rows: Rectangle {
-        x: mod(index, 2) * (root.width + 8px) / 2;
+        x: root.single ? 0px : mod(index, 2) * (root.width + 8px) / 2;
         y: floor(index / 2) * 56px;
-        width: (root.width - 8px) / 2; height: 48px;
+        width: root.single ? root.width : (root.width - 8px) / 2; height: 48px;
         background: Palette.surface; border-radius: Palette.vantage-mode ? 14px : 8px; border-width: Palette.vantage-mode ? 1px : 0px; border-color: Palette.rim;
-        Label { x: 10px; y: 8px; width: parent.width - 62px; text: row.label; horizontal-alignment: left; font-size: 12px; color: Palette.muted; }
-        Label { x: parent.width - 60px; y: 8px; width: 50px; text: row.value; horizontal-alignment: right; font-size: 13px; }
+        Label { x: 10px; y: 8px; width: root.single ? 96px : parent.width - 62px; text: row.label; horizontal-alignment: left; font-size: 12px; color: Palette.muted; }
+        Label { x: root.single ? 104px : parent.width - 60px; y: 8px; width: root.single ? parent.width - 114px : 50px; text: row.value; horizontal-alignment: right; font-size: 13px; }
         Rectangle { x: 10px; y: 32px; width: parent.width - 20px; height: 4px; border-radius: 2px; background: Palette.line;
             Rectangle { x: 0px; y: 0px; width: parent.width * clamp(row.fraction,0,1); height: 4px; border-radius: 2px; background: Palette.accent-ink; }
         }
@@ -86,10 +87,10 @@ export component DataTable inherits Rectangle {
         x: 12px; y: 38px + index * 44px; width: root.width - 24px; height: 44px;
         background: touch.pressed && row.target != "" ? Palette.line : transparent;
         Rectangle { x: 0px; y: 0px; width: parent.width; height: 1px; background: Palette.line; }
-        Label { x: 0px; y: 2px; width: root.left-width - 8px; height: row.detail == "" ? 42px : 21px; text: row.name; horizontal-alignment: left; font-size: 13px; vertical-alignment: center; color: row.target == "" ? Palette.text : Palette.accent-ink; }
-        if row.detail != "": Label { x: 0px; y: 23px; width: root.left-width - 8px; height: 18px; text: row.detail; horizontal-alignment: left; font-size: 12px; color: Palette.muted; }
-        Label { x: root.left-width; width: root.cell-width - 4px; height: 44px; text: row.first; font-size: 13px; vertical-alignment: center; horizontal-alignment: right; }
-        Label { x: root.left-width + root.cell-width; width: root.cell-width - 4px; height: 44px; text: row.second; font-size: 13px; vertical-alignment: center; horizontal-alignment: right; }
+        Label { x: 0px; y: row.detail == "" ? 0px : 3px; width: root.left-width - 8px; height: row.detail == "" ? 44px : 20px; text: row.name; horizontal-alignment: left; font-size: 13px; vertical-alignment: center; color: row.target == "" ? Palette.text : Palette.accent-ink; }
+        if row.detail != "": Label { x: 0px; y: 23px; width: parent.width; height: 18px; text: row.detail; horizontal-alignment: left; font-size: 11px; color: Palette.muted; }
+        Label { x: root.left-width; y: row.detail == "" ? 0px : 3px; width: root.cell-width - 4px; height: row.detail == "" ? 44px : 20px; text: row.first; font-size: 13px; vertical-alignment: center; horizontal-alignment: right; }
+        Label { x: root.left-width + root.cell-width; y: row.detail == "" ? 0px : 3px; width: root.cell-width - 4px; height: row.detail == "" ? 44px : 20px; text: row.second; font-size: 13px; vertical-alignment: center; horizontal-alignment: right; }
         touch := TouchArea { enabled: row.target != ""; accessible-role: button; accessible-label: row.name; clicked => { root.selected(row.target); } }
     }
 }

@@ -65,11 +65,9 @@ static void draw_cover_screen(const Frame *p,gfx_ctx_t *g, ui_nav_t *nv, const u
         if (cpu_pct > 100) cpu_pct = 100;
         int bw_pct = calc_carrier_bw_pct(s);
 
-        double m_gb = (double)s->month_bytes / (1024.0 * 1024.0 * 1024.0);
-        int traf_pct = 0; /* The stock feed has no monthly quota. */
-        if (traf_pct < 14) traf_pct = 14;
+        int traf_pct = (p->traf_pct > 0) ? p->traf_pct : 14;
         if (traf_pct > 100) traf_pct = 100;
-        int traf_warn = is_traffic_warn(s);
+        int traf_warn = (p->traf_warn != 0) || is_traffic_warn(s);
 
         float rcy = 220.0f;
         /* Ring 1: CPU Usage Fill */
@@ -339,7 +337,7 @@ static void draw_pull_shade(gfx_ctx_t *g, ui_nav_t *nv, const u60_state_t *s,
 
     gfx_glass_card(g, 254, 32, 56, 58, 14, nv->subpage == SUB_SETTINGS);
     gfx_icon_badge(g, 268, 38, 28, RGB(99, 102, 241), ICON_GEAR);
-    gfx_text_vcenter(g, FONT_UI, 11, 282, 78, "设置", th->txt_main, 250, ALIGN_CENTER);
+    gfx_text_vcenter(g, FONT_UI, 11, 282, 78, "显示", th->txt_main, 250, ALIGN_CENTER);
     gfx_hit_add(g, 254, 32, 56, 58, ACT_SHADE_OPEN_SETTINGS, 0);
 
     /* 2. Draggable Brightness Slider Card (y=98, h=46) */
@@ -352,18 +350,18 @@ static void draw_pull_shade(gfx_ctx_t *g, ui_nav_t *nv, const u60_state_t *s,
                     28.0f + cosf(a) * 7.8f, 121.0f + sinf(a) * 7.8f, 1.35f, RGB(251, 191, 36), 245);
     }
     int br = s->brightness;
-    if (br < 5) br = 5;
+    if (br < 10) br = 10;
     if (br > 100) br = 100;
     int sl_x = 46, sl_w = 210, sl_y = 115, sl_h = 12;
     gfx_round_rect(g, sl_x, sl_y, sl_w, sl_h, 6,
                    th->is_light ? RGB(15, 23, 42) : RGB(255, 255, 255),
                    th->is_light ? 30 : 38, 0, 0);
-    int fw = ((br - 5) * sl_w) / 95;
+    int fw = ((br - 10) * sl_w) / 90;
     if (fw < 12) fw = 12;
     if (fw > sl_w) fw = sl_w;
     gfx_round_rect(g, sl_x, sl_y, fw, sl_h, 6,
                    th->is_light ? RGB(37, 99, 235) : RGB(96, 165, 250), 245, 0, 0);
-    float kx = (float)sl_x + ((float)(br - 5) * (float)sl_w) / 95.0f;
+    float kx = (float)sl_x + ((float)(br - 10) * (float)sl_w) / 90.0f;
     gfx_disc(g, kx, 121.8f, 9.0f, RGB(0, 0, 0), th->is_light ? 72 : 55);
     gfx_disc(g, kx, 121.0f, 8.2f, RGB(255, 255, 255), 255);
     if (th->is_light) {

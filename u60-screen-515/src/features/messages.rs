@@ -105,8 +105,20 @@ pub fn page(id: &str, readings: &Data) -> Page {
                         composer(&mut p, &text(&message["number"]));
                     } else {
                         p.row(crate::i18n::tr("号码"), &message["number"]);
-                        p.row(crate::i18n::tr("时间"), &message["date"]);
-                        p.row(crate::i18n::tr("存储"), &message["mem_store"]);
+                        let raw_dt = text(&message["date"]);
+                        let dt_parts: Vec<&str> = raw_dt.split(';').collect();
+                        let fmt_dt = if dt_parts.len() >= 6 && dt_parts[..6].iter().all(|x| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit())) {
+                            json!(format!("20{}-{}-{} {}:{}:{}", dt_parts[0], dt_parts[1], dt_parts[2], dt_parts[3], dt_parts[4], dt_parts[5]))
+                        } else {
+                            message["date"].clone()
+                        };
+                        let st_zh = match text(&message["mem_store"]).to_lowercase().as_str() {
+                            "1" | "nv" => json!("设备存储"),
+                            "0" | "sim" | "sm" => json!("SIM 卡"),
+                            _ => message["mem_store"].clone(),
+                        };
+                        p.row(crate::i18n::tr("时间"), &fmt_dt);
+                        p.row(crate::i18n::tr("存储"), &st_zh);
                         p.content = content(&text(&message["content"]));
                         if p.content.is_empty() {
                             p.content = crate::i18n::tr("（空短信）").into();
@@ -161,7 +173,14 @@ pub fn page(id: &str, readings: &Data) -> Page {
             let s = state(sim);
             let count = tries(readings, id);
             let puk = id == "sim-verify" && s == "wait puk";
-            p.row(crate::i18n::tr("SIM 状态"), &json!(s));
+            let s_zh = match s.as_str() {
+                "sim ready" | "ready" | "modem_init_complete" => "就绪",
+                "wait pin" | "pin_required" => "需要 PIN 解锁",
+                "wait puk" | "puk_required" => "需要 PUK 解锁",
+                "sim_absent" | "absent" | "no sim" | "modem_sim_undetected" => "未检测到 SIM 卡",
+                _ => s.as_str(),
+            };
+            p.row(crate::i18n::tr("SIM 状态"), &json!(s_zh));
             p.row(
                 crate::i18n::tr("剩余尝试次数"),
                 &count.map(Value::from).unwrap_or(Value::Null),

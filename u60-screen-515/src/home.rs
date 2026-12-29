@@ -16,6 +16,7 @@ pub struct Summary {
     sequence: u64,
     due: BTreeMap<&'static str, Instant>,
     health: Value,
+    vantage_active: bool,
     pub m5: crate::m5::Cache,
 }
 impl Default for Summary {
@@ -26,6 +27,7 @@ impl Default for Summary {
             sequence: 1 << 40,
             due: BTreeMap::new(),
             health: Value::Null,
+            vantage_active: false,
             m5: Default::default(),
         }
     }
@@ -90,6 +92,7 @@ fn service_state(key: &str, value: &Value) -> ServiceState {
     }
 }
 impl Summary {
+    pub fn set_vantage_active(&mut self, active: bool) { self.vantage_active = active; }
     pub fn refresh(&mut self) {
         self.due.clear();
     }
@@ -158,7 +161,7 @@ impl Summary {
         };
         for (key, path, wanted) in [
             ("m2", "/api/u60/m2",
-              home.is_some_and(|p|p.show_services && (p.show_tailscale || p.show_wireguard || p.show_mihomo))),
+              home.is_some_and(|p| self.vantage_active || (p.show_services && (p.show_tailscale || p.show_wireguard || p.show_mihomo)))),
             (
                 "usage",
                 "/api/data-usage",
@@ -173,6 +176,11 @@ impl Summary {
                 "system",
                 "/api/device/system",
                 wants_metric("uptime"),
+            ),
+            (
+                "sim",
+                "/api/sim/info",
+                self.vantage_active && home.is_some(),
             ),
         ] {
             if !wanted {
@@ -190,6 +198,35 @@ impl Summary {
             return Some((id, path));
         }
         None
+    }
+    pub fn quota_state(&self) -> (i32, i32) {
+        use crate::agent::model::number;
+        let u = self.value("usage");
+        let l = &u["limit"];
+        if l["enabled"] != true {
+            return (0, 0);
+        }
+        let Some(limit_b) = number(&l["bytes"]).filter(|b| *b > 0.0) else {
+            return (0, 0);
+        };
+        let rx = number(&u["month"]["rx_bytes"]).unwrap_or(0.0).max(0.0);
+        let tx = number(&u["month"]["tx_bytes"]).unwrap_or(0.0).max(0.0);
+        let pct = (((rx + tx) / limit_b) * 100.0).round().clamp(1.0, 100.0) as i32;
+        let wp = number(&l["warning_percent"]).filter(|n| (1.0..=100.0).contains(n)).unwrap_or(80.0);
+        let warn = (l["exceeded"] == true || ((rx + tx) / limit_b * 100.0) >= wp) as i32;
+        (pct, warn)
+    }
+    pub fn sim_slot(&self) -> i32 {
+        let s = self.value("sim");
+        let seecom = s["seecom_card_flag"].as_str().unwrap_or("");
+        if matches!(seecom, "1" | "2") {
+            return 2;
+        }
+        match s["current_sim_slot"].as_str().unwrap_or("").to_lowercase().as_str() {
+            "2" | "internal" | "slot2" => 2,
+            "1" | "0" | "external" | "slot1" => 1,
+            _ => 0,
+        }
     }
     pub fn usage(&self, period: &str) -> String {
         use crate::agent::model::{bytes, number};
@@ -275,7 +312,7 @@ impl Summary {
             ),
             ("mihomo", "Mihomo", prefs.show_mihomo, "mihomo"),
         ] {
-            if !show || !prefs.show_services {
+            if !self.vantage_active && (!show || !prefs.show_services) {
                 continue;
             }
             if key=="tailscale" && !demo && self.m5.enabled {

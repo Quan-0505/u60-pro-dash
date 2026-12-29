@@ -52,7 +52,7 @@ static void draw_page_network(const Frame *p, gfx_ctx_t *g, const u60_state_t *s
         gfx_round_rect(g, 108, 74, 36, 18, 9, rq_col, 42, rq_col, 65);
         gfx_text_vcenter(g, FONT_UI, 10, 126, 83, rq_txt, rq_col, 255, ALIGN_CENTER);
         snprintf(v1, sizeof(v1), "%d", s->rsrp);
-        gfx_val_unit(g, 22, 127, v1, 28, rq_col, 3, "dBm", 11, th->txt_muted, ALIGN_LEFT);
+        gfx_val_unit(g, 22, 127, v1, (s->rsrp <= -100) ? 25 : 28, rq_col, 3, "dBm", 11, th->txt_muted, ALIGN_LEFT);
         draw_five_bars(g, 144, 127, rq_bars, rq_col);
     }
 
@@ -67,7 +67,7 @@ static void draw_page_network(const Frame *p, gfx_ctx_t *g, const u60_state_t *s
         draw_five_bars(g, 298, 127, 0, th->txt_muted);
     } else {
         const char *sq_txt = (s->sinr >= 15.0) ? "极佳" : ((s->sinr >= 8.0) ? "良好" : ((s->sinr >= 3.0) ? "一般" : "较弱"));
-        gfx_col_t   sq_col = (s->sinr >= 10.0) ? th->ok : ((s->sinr >= 3.0) ? th->warn : th->bad);
+        gfx_col_t   sq_col = (s->sinr >= 8.0) ? th->ok : ((s->sinr >= 3.0) ? th->warn : th->bad);
         int         sq_bars = (s->sinr >= 18.0) ? 5 : ((s->sinr >= 12.0) ? 4 : ((s->sinr >= 6.0) ? 3 : ((s->sinr >= 1.0) ? 2 : 1)));
         gfx_round_rect(g, 262, 74, 36, 18, 9, sq_col, 42, sq_col, 65);
         gfx_text_vcenter(g, FONT_UI, 10, 280, 83, sq_txt, sq_col, 255, ALIGN_CENTER);

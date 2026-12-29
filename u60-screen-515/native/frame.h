@@ -26,6 +26,10 @@ typedef struct {
     int32_t hst;
     int32_t roaming;
     int32_t rev_chg;
+    int32_t traf_pct;
+    int32_t traf_warn;
+    int32_t ca_cnt;
+    int32_t sim_slot;
     int32_t rx[48];
     int32_t tx[48];
     char carrier[80];
@@ -38,7 +42,7 @@ typedef struct {
     char mihomo[80];
     char mesh[80];
     char rat[24];
-    char band[24];
     char wifiband[24];
+    char band[48];
 } Frame;
-_Static_assert(sizeof(Frame)==1276,"frame ABI");
+_Static_assert(sizeof(Frame)==1316,"frame ABI");

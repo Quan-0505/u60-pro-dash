@@ -180,6 +180,13 @@ pub fn page(id: &str, readings: &Data) -> Page {
             let d = data(readings, "rules");
             let entries = array(d, "rule_list");
             let is_port = id == "ports";
+            if !is_port
+                && selected.is_none()
+                && matches!(readings.get("rules"), Some(Ok(v)) if v.as_object().is_some_and(|o| o.is_empty()))
+            {
+                p.content = "当前 5.15 原厂固件未开放域名过滤接口。".into();
+                return p;
+            }
             if let Some(selected) = selected {
                 p.title = Some(if selected == "new" {
                     if is_port {

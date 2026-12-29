@@ -159,6 +159,12 @@ pub fn page(id: &str, readings: &Data) -> Page {
             p.note = crate::i18n::tr("邻区不是额外的聚合载波，也不能直接作为物理站点数量。").into();
         }
         "stc" => {
+            if matches!(readings.get("params"), Some(Err(Error::Unsupported)))
+                || matches!(readings.get("status"), Some(Err(Error::Unsupported)))
+            {
+                p.content = "当前 5.15 原厂固件未提供 STC 智能选网接口（该功能仅 7.3.9 固件支持）。".into();
+                return p;
+            }
             let params = data(readings, "params");
             for (wire, alias, label) in STC {
                 let mut f = Field::number(
@@ -238,7 +244,21 @@ pub fn page(id: &str, readings: &Data) -> Page {
                 ("ping_ms", crate::i18n::tr("延迟 / ms")),
                 ("jitter_ms", crate::i18n::tr("抖动 / ms")),
             ] {
-                p.row(l, &progress[k]);
+                if k == "phase" {
+                    let ph = match progress[k].as_str() {
+                        Some("idle" | "") => json!("空闲待命"),
+                        Some("latency" | "ping") => json!("延迟测试"),
+                        Some("download") => json!("下行测速"),
+                        Some("upload") => json!("上行测速"),
+                        Some("done" | "complete" | "completed" | "finished") => json!("测速完成"),
+                        Some("error" | "failed") => json!("测速失败"),
+                        Some("stopped" | "cancelled") => json!("已停止"),
+                        _ => progress[k].clone(),
+                    };
+                    p.row(l, &ph);
+                } else {
+                    p.row(l, &progress[k]);
+                }
             }
             for (k, l) in [
                 ("download_bytes", crate::i18n::tr("测试已下载")),

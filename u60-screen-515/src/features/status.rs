@@ -97,6 +97,9 @@ pub fn page(id: &str, readings: &Data) -> Page {
             );
             if let Some(nt) = s["network_type"].as_str() {
                 p.rows[0].1 = match nt {
+                    "SA" | "NR5G-SA" | "5G_SA" => "5G SA".into(),
+                    "ENDC" | "LTE-NSA" | "NSA" => "5G NSA".into(),
+                    "LTE" | "LTE_CA" => "4G LTE".into(),
                     "NO_SERVICE" => crate::i18n::tr("无服务").into(),
                     "SEARCH" | "SEARCHING" => crate::i18n::tr("搜索中").into(),
                     "OFFLINE" | "DISCONNECTED" => crate::i18n::tr("未连接").into(),
@@ -325,9 +328,15 @@ pub fn page(id: &str, readings: &Data) -> Page {
                                 ("connected", crate::i18n::tr("当前连接")),
                                 ("band", crate::i18n::tr("频段")),
                                 ("interface", crate::i18n::tr("网络接口")),
-                                ("connected_seconds", crate::i18n::tr("在线时间 / 秒")),
+                                ("connected_seconds", crate::i18n::tr("在线时长")),
                             ],
                         );
+                        if let Some(secs) = number(&device["connected_seconds"]).filter(|v| *v >= 0.0).map(|v| v as u64) {
+                            let h = secs / 3600; let m = (secs % 3600) / 60;
+                            if let Some(row) = p.rows.iter_mut().find(|(k, _)| k == crate::i18n::tr("在线时长")) {
+                                row.1 = if h > 0 { format!("{h} 小时 {m} 分") } else if m > 0 { format!("{m} 分 {} 秒", secs % 60) } else { format!("{secs} 秒") };
+                            }
+                        }
                         values(
                             &mut p,
                             &device["link"],
@@ -436,10 +445,12 @@ pub fn page(id: &str, readings: &Data) -> Page {
                     ));
                 }
             }
-            p.row(
-                crate::i18n::tr("运行时间 / 秒"),
-                &data(readings, "system")["uptime"],
-            );
+            let up_s = number(&data(readings, "system")["uptime"]).filter(|v| *v >= 0.0).map(|v| v as u64);
+            let up_txt = up_s.map(|secs| {
+                let d = secs / 86400; let h = (secs % 86400) / 3600; let m = (secs % 3600) / 60;
+                if d > 0 { format!("{d} 天 {h} 小时 {m} 分") } else if h > 0 { format!("{h} 小时 {m} 分") } else if m > 0 { format!("{m} 分 {} 秒", secs % 60) } else { format!("{secs} 秒") }
+            });
+            p.rows.push((crate::i18n::tr("运行时间").into(), up_txt.unwrap_or_else(|| crate::i18n::tr("未提供").into())));
         }
         "battery-details" => {
             if crate::power_ext::has_ext(readings) {
@@ -531,10 +542,15 @@ pub fn page(id: &str, readings: &Data) -> Page {
                 p.rows[1].1 = crate::carrier::label(name).into();
             }
             if let Some(slot) = s["current_sim_slot"].as_str() {
-                p.rows[5].1 = match slot.to_lowercase().as_str() {
-                    "external" | "0" | "slot1" => crate::i18n::tr("外置卡槽").into(),
-                    "internal" | "1" | "slot2" => crate::i18n::tr("内置卡").into(),
-                    _ => p.rows[5].1.clone(),
+                let seecom = s["seecom_card_flag"].as_str().unwrap_or("");
+                p.rows[5].1 = if matches!(seecom, "1" | "2") {
+                    crate::i18n::tr("内置卡").into()
+                } else {
+                    match slot.to_lowercase().as_str() {
+                        "2" | "internal" | "slot2" => crate::i18n::tr("内置卡").into(),
+                        "1" | "0" | "external" | "slot1" => crate::i18n::tr("外置卡槽").into(),
+                        _ => p.rows[5].1.clone(),
+                    }
                 };
             }
             p.row("IMEI", &data(readings, "imei")["imei"]);
@@ -558,11 +574,15 @@ pub fn page(id: &str, readings: &Data) -> Page {
                 data(readings, "device"),
                 &[
                     ("hostname", crate::i18n::tr("设备名称")),
-                    ("uptime_secs", crate::i18n::tr("运行时间 / 秒")),
+                    ("uptime_secs", crate::i18n::tr("运行时间")),
                     ("kernel", crate::i18n::tr("内核版本")),
                     ("load_avg", crate::i18n::tr("系统负载")),
                 ],
             );
+            if let Some(secs) = number(&data(readings, "device")["uptime_secs"]).filter(|v| *v >= 0.0).map(|v| v as u64) {
+                let d = secs / 86400; let h = (secs % 86400) / 3600; let m = (secs % 3600) / 60;
+                p.rows[1].1 = if d > 0 { format!("{d} 天 {h} 小时 {m} 分") } else if h > 0 { format!("{h} 小时 {m} 分") } else if m > 0 { format!("{m} 分 {} 秒", secs % 60) } else { format!("{secs} 秒") };
+            }
         }
         "processes" => {
             let d = data(readings, "processes");

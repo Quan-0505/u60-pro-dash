@@ -584,20 +584,23 @@ export component Screen inherits Window {
                     Label { text: @tr("屏幕亮度  ") + root.brightness + "%"; color: Palette.muted; font-size: 12px; }
                     Brightness { value: root.brightness; changed(value) => { root.set-brightness(value); } }
                     MenuRow { title: @tr("自动熄屏"); subtitle: root.sleep-label; clicked => { root.cycle-sleep(); } }
-                    Label { text: @tr("首页布局"); color: Palette.muted; font-size: 12px; }
-                    for setting in [
-                        {key: "radio", title: @tr("信号详情"), enabled: root.home-show-radio},
-                        {key: "wifi", title: @tr("Wi-Fi 连接卡片"), enabled: root.home-show-wifi},
-                        {key: "services", title: @tr("服务摘要"), enabled: root.home-show-services},
-                        {key: "tailscale", title: root.demo ? "Tailscale" : "Tailscale · 三地互联", enabled: root.home-show-tailscale},
-                        {key: "wireguard", title: "WireGuard", enabled: root.home-show-wireguard},
-                        {key: "mihomo", title: "Mihomo", enabled: root.home-show-mihomo}
-                    ]: MenuRow { title: setting.title; subtitle: setting.enabled ? @tr("显示") : @tr("隐藏"); clicked => { root.home-toggle(setting.key); } }
-                    for name[index] in root.home-metric-choices: MenuRow {
-                        title: @tr("快捷指标") + " " + (index + 1); subtitle: name;
-                        clicked => { root.home-metric(index); }
+                    if root.vantage-classic: VerticalLayout {
+                        spacing: 12px;
+                        Label { text: @tr("首页布局"); color: Palette.muted; font-size: 12px; }
+                        for setting in [
+                            {key: "radio", title: @tr("信号详情"), enabled: root.home-show-radio},
+                            {key: "wifi", title: @tr("Wi-Fi 连接卡片"), enabled: root.home-show-wifi},
+                            {key: "services", title: @tr("服务摘要"), enabled: root.home-show-services},
+                            {key: "tailscale", title: root.demo ? "Tailscale" : "Tailscale · 三地互联", enabled: root.home-show-tailscale},
+                            {key: "wireguard", title: "WireGuard", enabled: root.home-show-wireguard},
+                            {key: "mihomo", title: "Mihomo", enabled: root.home-show-mihomo}
+                        ]: MenuRow { title: setting.title; subtitle: setting.enabled ? @tr("显示") : @tr("隐藏"); clicked => { root.home-toggle(setting.key); } }
+                        for name[index] in root.home-metric-choices: MenuRow {
+                            title: @tr("快捷指标") + " " + (index + 1); subtitle: name;
+                            clicked => { root.home-metric(index); }
+                        }
+                        Paragraph { text: @tr("隐藏仅影响首页显示，不会停止服务。"); color: Palette.muted; font-size: 12px; }
                     }
-                    Paragraph { text: @tr("隐藏仅影响首页显示，不会停止服务。"); color: Palette.muted; font-size: 12px; }
                     TapButton { text: @tr("熄屏"); clicked => { root.power(); } }
                     Label { text: @tr("明暗、配色与亮度即时生效。"); color: Palette.muted; font-size: 12px; }
                 }
@@ -863,7 +866,7 @@ export component Screen inherits Window {
                         source: carousel.right-p == 0 ? root.vantage-img-0 : carousel.right-p == 1 ? root.vantage-img-1 : root.vantage-img-2;
                     }
                     // Wi-Fi QR & revealed password travel in lockstep with page 2.
-                    if root.home-wifi-ready && root.home-show-wifi && (carousel.hp == 2 || abs(root.vantage-page-x) > 0.5): Rectangle {
+                    if root.home-wifi-ready && (carousel.hp == 2 || abs(root.vantage-page-x) > 0.5): Rectangle {
                         x: carousel.wifi-x + 19px; y: 101px; width: 104px; height: 104px; border-radius: 12px;
                         background: Palette.dark ? #18212e : #ffffff;
                         clip: true;
@@ -872,7 +875,7 @@ export component Screen inherits Window {
                             source: root.home-wifi-qr; image-rendering: pixelated;
                         }
                     }
-                    if root.home-wifi-ready && root.home-show-wifi && root.home-wifi-revealed && (carousel.hp == 2 || abs(root.vantage-page-x) > 0.5): Rectangle {
+                    if root.home-wifi-ready && root.home-wifi-revealed && (carousel.hp == 2 || abs(root.vantage-page-x) > 0.5): Rectangle {
                         x: carousel.wifi-x + 132px; y: 131px; width: 168px; height: 29px;
                         border-radius: 10px; background: Palette.surface-alt;
                         border-width: 1px; border-color: Palette.rim;
@@ -963,7 +966,7 @@ export component Screen inherits Window {
         }
         // Pull-down Control Center overlay: zero full-screen alpha blend for maximum 60 FPS throughput.
         if root.vantage-ready && !root.vantage-classic && !root.asleep && !root.locked && !root.pin-visible &&
-           ((root.view == 0 && root.vantage-page == 4) || root.vantage-shade-y > -479.0): Rectangle {
+           (root.vantage-page == 4 || root.vantage-shade-y > -479.0): Rectangle {
             width: parent.width; height: parent.height;
             clip: true;
             Image {
@@ -974,7 +977,7 @@ export component Screen inherits Window {
                 x: 0px; y: (root.vantage-shade-y + 478) * 1px; width: 320px; height: 2px;
                 background: Palette.rim;
             }
-            if root.view == 0 && root.vantage-page == 4: TouchArea {
+            if root.vantage-page == 4 || root.vantage-shade-y > -16.0: TouchArea {
                 property <length> sx;
                 property <length> sy;
                 property <int> smode: 0;
@@ -1001,8 +1004,8 @@ export component Screen inherits Window {
                             }
                         }
                         if self.smode == 1 {
-                            if abs(round(clamp(((self.mouse-x / 1px) - 46) * 100 / 209, 10, 100)) - self.last-bright) >= 2 {
-                                self.last-bright = round(clamp(((self.mouse-x / 1px) - 46) * 100 / 209, 10, 100));
+                            if abs(round(clamp(10 + ((self.mouse-x / 1px) - 46) * 90 / 210, 10, 100)) - self.last-bright) >= 2 {
+                                self.last-bright = round(clamp(10 + ((self.mouse-x / 1px) - 46) * 90 / 210, 10, 100));
                                 root.vantage-brightness-live(self.last-bright);
                             }
                         } else if self.smode == 2 {

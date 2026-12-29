@@ -23,6 +23,6 @@ for line in (root/'frame.schema').read_text().splitlines():
         rinit.append(f'            {field}: {val},')
 (root/'native/frame.h').write_text('#pragma once\n#include <stdint.h>\ntypedef struct {\n'+'\n'.join(c)+
     '\n} Frame;\n_Static_assert(sizeof(Frame)=='+str(size)+',"frame ABI");\n')
-(root/'src/frame.rs').write_text('#[derive(Clone, PartialEq)]\n#[repr(C)]\npub struct Frame {\n'+'\n'.join(rs)+
+(root/'rust/frame.rs').write_text('#[derive(Clone, PartialEq)]\n#[repr(C)]\npub struct Frame {\n'+'\n'.join(rs)+
     '\n}\nimpl Default for Frame {\n    fn default() -> Self { Self {\n'+'\n'.join(rinit)+
     '\n    }}\n}\nconst _: [();'+str(size)+'] = [(); std::mem::size_of::<Frame>()];\n')

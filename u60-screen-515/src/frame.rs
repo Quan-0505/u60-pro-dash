@@ -26,6 +26,10 @@ pub struct Frame {
     pub hst: i32,
     pub roaming: i32,
     pub rev_chg: i32,
+    pub traf_pct: i32,
+    pub traf_warn: i32,
+    pub ca_cnt: i32,
+    pub sim_slot: i32,
     pub rx: [i32;48],
     pub tx: [i32;48],
     pub carrier: [u8;80],
@@ -38,8 +42,8 @@ pub struct Frame {
     pub mihomo: [u8;80],
     pub mesh: [u8;80],
     pub rat: [u8;24],
-    pub band: [u8;24],
     pub wifiband: [u8;24],
+    pub band: [u8;48],
 }
 impl Default for Frame {
     fn default() -> Self { Self {
@@ -68,6 +72,10 @@ impl Default for Frame {
             hst: 0,
             roaming: 0,
             rev_chg: 0,
+            traf_pct: 0,
+            traf_warn: 0,
+            ca_cnt: 0,
+            sim_slot: 0,
             rx: [0;48],
             tx: [0;48],
             carrier: [0;80],
@@ -80,8 +88,8 @@ impl Default for Frame {
             mihomo: [0;80],
             mesh: [0;80],
             rat: [0;24],
-            band: [0;24],
             wifiband: [0;24],
+            band: [0;48],
     }}
 }
-const _: [();1276] = [(); std::mem::size_of::<Frame>()];
+const _: [();1316] = [(); std::mem::size_of::<Frame>()];

@@ -200,7 +200,7 @@ pub fn page(id: &str, d: &Data) -> Page {
                     subtitle: format!(
                         "{} · {}",
                         shown(&r["enabled"]),
-                        shown(&r["destination"]["type"])
+                        TYPES.iter().find(|(k, _)| *k == text(&r["destination"]["type"]).as_str()).map(|(_, l)| (*l).to_string()).unwrap_or_else(|| shown(&r["destination"]["type"]))
                     ),
                 })
                 .collect();
@@ -243,7 +243,8 @@ pub fn page(id: &str, d: &Data) -> Page {
         return p;
     }
     p.title = Some(if selection.starts_with("new:") {
-        crate::i18n::format("新增 {0} 规则", &[kind.to_string()])
+        let kind_label = TYPES.iter().find(|(k, _)| *k == kind).map(|(_, l)| *l).unwrap_or(kind);
+        crate::i18n::format("新增 {0} 规则", &[kind_label.to_string()])
     } else {
         shown(&current["name"])
     });
@@ -287,10 +288,10 @@ pub fn page(id: &str, d: &Data) -> Page {
     let secret = |key, label| Field::password(key, label, true);
     match kind {
         "telegram" => p.fields.extend([
-            secret("bot_token", crate::i18n::tr("机器人令牌（留空保留）")),
+            secret("bot_token", crate::i18n::tr("Bot Token（留空保留）")),
             Field::text(
                 "chat_id",
-                crate::i18n::tr("接收方会话 ID"),
+                crate::i18n::tr("接收方 Chat ID"),
                 &optional(&dest["chat_id"]),
             ),
             Field::boolean(
@@ -301,7 +302,7 @@ pub fn page(id: &str, d: &Data) -> Page {
         ]),
         "webhook" => {
             p.fields.extend([
-                secret("url", crate::i18n::tr("回调地址（留空保留）")),
+                secret("url", crate::i18n::tr("Webhook URL（留空保留）")),
                 Field::choice(
                     "method",
                     crate::i18n::tr("请求方式"),
@@ -310,7 +311,7 @@ pub fn page(id: &str, d: &Data) -> Page {
                 ),
                 secret(
                     "headers",
-                    crate::i18n::tr("请求头：每行 名称: 值（留空保留）"),
+                    crate::i18n::tr("请求头：每行 Name: Value（留空保留）"),
                 ),
                 Field::boolean(
                     "clear_headers",
@@ -349,7 +350,7 @@ pub fn page(id: &str, d: &Data) -> Page {
         ]),
         _ => p.fields.push(secret(
             "webhook_url",
-            crate::i18n::tr("回调地址（留空保留）"),
+            crate::i18n::tr("Webhook URL（留空保留）"),
         )),
     }
     p.actions.push(Action::new(
@@ -416,7 +417,7 @@ fn destination(p: &Page, old: &Value, kind: &str) -> Result<Value> {
             ensure!(
                 !text(&token).is_empty() && !text(&chat).is_empty(),
                 "{}",
-                crate::i18n::tr("请填写机器人令牌和接收方会话 ID。")
+                crate::i18n::tr("请填写 Bot Token 和接收方 Chat ID。")
             );
             d["bot_token"] = token;
             d["chat_id"] = chat;
@@ -445,7 +446,7 @@ fn destination(p: &Page, old: &Value, kind: &str) -> Result<Value> {
                     let mut headers = vec![];
                     for line in raw.lines().filter(|l| !l.trim().is_empty()) {
                         let (name, value) = line.split_once(':').ok_or_else(|| {
-                            anyhow::anyhow!("{}", crate::i18n::tr("每行请求头格式须为 名称: 值。"))
+                            anyhow::anyhow!("{}", crate::i18n::tr("每行请求头必须为 Name: Value。"))
                         })?;
                         ensure!(
                             !name.is_empty()

@@ -11,8 +11,8 @@ OLD=/data/u60-m7/bin/u60-screen
 NEW=$H/bin/u60-screen
 oh=7d71ee031f52d1ce3de643b3f181fb6cd3ceb11a07bc6349b3ed7ea7d1708b4d
 nh=9861d6091a97c7d2e51f21027ef01f55c415ee46f9f9c396e2e63971a4079bd5
-bh=b5af9b68eca8ce84d9d0ef490446f18f44f58619fdd47c1ddcfb24565434cbbb
-dh=c922b6bcae88ad8081b5e1874594541ec385dadbced976c0d85a80da483fae7e
+bh=c7e7582d96914673d9ea222a3ea690d7f5f6cd75df72a16b3da4ea9d63f29fc6
+dh=b7289a3b68661794009261d55e9627f1f11f25e3f5f0a2440e08cc379edeb513
 valid(){ [ -f "$1" ] && [ ! -L "$1" ] && [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$2" ]; }
 healthy() {
  [ -f "$P/ready" ] && [ -s "$P/pid" ] && [ -s "$P/heartbeat" ] &&

@@ -21,13 +21,13 @@ pub fn action(page:i32,x:i32,y:i32,dx:i32,dy:i32)->Action {
     if page==SHADE {
         if dy<=-45 && ay>ax {return Page(HOME);}
         if (96..=146).contains(&y) && ay<28 {
-            return Brightness(((x.saturating_add(dx).clamp(46,255)-46)*100/209).clamp(10,100));
+            return Brightness((10 + (x.saturating_add(dx).clamp(46,256)-46)*90/210).clamp(10,100));
         }
         if ax>17 || ay>17 {return Ignore;}
         return match y {
             32..=90=>match x {
                 10..=66=>Open("mobile-data"),71..=127=>Open("quick-controls"),
-                132..=188=>Open("charge"),193..=249=>Theme,254..=310=>Open("screen-prefs"),_=>Ignore
+                132..=188=>Open("usb"),193..=249=>Theme,254..=310=>Open("screen-prefs"),_=>Ignore
             },
             185..=248=>Open("proxy-groups"),
             253..=316=>Open("tailscale-network"),
@@ -315,6 +315,62 @@ fn rate(v:&serde_json::Value)->Option<i32>{
         .map(|n|(n*8.0/1000.0).round() as i32)
 }
 
+fn aggregate_carriers(signal: &serde_json::Value, primary_band: &str) -> (i32, String, i32) {
+    let txt = |v: &serde_json::Value| -> String {
+        match v {
+            serde_json::Value::String(s) => s.trim().to_string(),
+            serde_json::Value::Number(n) => n.to_string(),
+            _ => String::new(),
+        }
+    };
+    let mut seen: Vec<(String, String, String, String)> = Vec::new();
+    let mut bands: Vec<String> = Vec::new();
+    let mut bw_sum: i32 = 0;
+    for (rat, list_key, pci_key, ch_key, band_key, bw_key) in [
+        ("NR", "nrca", "nr5g_pci", "nr5g_action_channel", "nr5g_action_band", "nr5g_bandwidth"),
+        ("LTE", "lteca", "lte_pci", "wan_active_channel", "wan_active_band", "lte_bandwidth"),
+    ] {
+        let mut entries: Vec<Vec<String>> = txt(&signal[list_key])
+            .split(';')
+            .filter_map(|row| {
+                let cols: Vec<String> = row.split(',').map(|c| c.trim().to_string()).collect();
+                (cols.len() >= 5 && cols[1] != "0" && !cols[1].is_empty() && !(cols[0] == "0" && cols[3] == "0"))
+                    .then_some(cols)
+            })
+            .collect();
+        let p_pci = txt(&signal[pci_key]);
+        let p_ch = txt(&signal[ch_key]);
+        let p_band = txt(&signal[band_key]);
+        let p_bw = number(&signal[bw_key])
+            .filter(|v| (1.0..=400.0).contains(v))
+            .map(|v| format!("{:.0}", v))
+            .unwrap_or_default();
+        if !p_pci.is_empty() && p_pci != "0" && !p_ch.is_empty() && p_ch != "0" && !p_band.is_empty()
+            && !entries.iter().any(|c| c[0] == p_pci && c[3] == p_ch)
+        {
+            entries.insert(0, vec![p_pci, p_band, "0".into(), p_ch, p_bw]);
+        }
+        for cols in entries {
+            let key = (rat.to_string(), cols[1].clone(), cols[0].clone(), cols[3].clone());
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.push(key);
+            bands.push(cols[1].clone());
+            if let Ok(bw) = cols[4].parse::<f64>()
+                && (1.0..=400.0).contains(&bw)
+            {
+                bw_sum = bw_sum.saturating_add(bw.round() as i32);
+            }
+        }
+    }
+    if bands.len() >= 2 {
+        (bands.len() as i32, bands.join("+"), bw_sum)
+    } else {
+        (bands.len() as i32, primary_band.to_string(), bw_sum)
+    }
+}
+
 pub struct Panel {
     last: Option<Frame>,
     cached: [Option<Frame>; 5],
@@ -562,7 +618,6 @@ impl Panel {
         if !locked_layer
             && ui.get_home_wifi_revealed()
             && ui.get_home_wifi_ready()
-            && ui.get_home_show_wifi()
             && shade_y < 0
             && (hp == 2 || dx != 0)
         {
@@ -657,7 +712,7 @@ impl Panel {
     }
     fn paint_slot(&mut self, ui: &Screen, base: &Frame, slot: usize, stamp: &str, primary: bool) -> bool {
         let f = slot_frame(base, slot);
-        let qr_img = if slot == 2 && ui.get_home_wifi_ready() && ui.get_home_show_wifi() {
+        let qr_img = if slot == 2 && ui.get_home_wifi_ready() {
             let img = ui.get_home_wifi_qr();
             (img.size().width == 104 && img.size().height == 104).then_some(img)
         } else {
@@ -741,7 +796,7 @@ impl Panel {
         // Keep pull-down shade fresh for top-bar pull from any subpage.
         let stamp = ui.get_lock_clock().to_string();
         bf.brightness = ui.get_brightness().clamp(10, 100);
-        let _ = self.paint_slot(ui, &bf, SHADE as usize, &stamp, false);
+        let _ = self.paint_slot(ui, &bf, SHADE as usize, &stamp, self.page == SHADE);
     }
     pub fn clear(&mut self,ui:&Screen) {
         if self.last.take().is_some(){
@@ -853,7 +908,7 @@ impl Panel {
         ui.set_vantage_ready(true);
         self.sync_theme(ui);
     }
-    pub fn refresh(&mut self,ui:&Screen,s:&Snapshot,day:&str,month:&str) {
+    pub fn refresh(&mut self,ui:&Screen,s:&Snapshot,day:&str,month:&str,meta:(i32,i32,i32)) {
         self.sync_theme(ui);
         if self.failed || ui.get_pin_visible() ||
             ui.get_vantage_classic() || !s.authenticated {
@@ -916,7 +971,7 @@ impl Panel {
             online:ui.get_network_online() as i32,airplane:airplane as i32,
             data_on:(!airplane && operating["mobile_data"]["enabled"]!=false) as i32,
             clients:ui.get_client_count().parse::<i32>().unwrap_or(-1),
-            wifi_ready:(ui.get_home_show_wifi() && ui.get_home_wifi_ready() && !ui.get_locked()) as i32,
+            wifi_ready:(ui.get_home_wifi_ready() && !ui.get_locked()) as i32,
             wifi5:ui.get_home_wifi_band().contains('5') as i32,
             split:ui.get_home_wifi_switchable() as i32,
             cpu:cpu_val,
@@ -924,6 +979,9 @@ impl Panel {
             hst:ui.get_rail_active() as i32,
             roaming:flag_on(&signal["roaming"]) as i32,
             rev_chg:flag_on(&charger["otg_powerbank_state"]) as i32,
+            traf_pct:meta.0.clamp(0,100),
+            traf_warn:(meta.1!=0) as i32,
+            sim_slot:meta.2.clamp(0,2),
             ..Default::default()
         };
         let rsrp=|k:&str|number(&signal[k]).filter(|v|(-160.0..=-20.0).contains(v));
@@ -934,7 +992,17 @@ impl Panel {
             else{("lte_snr","lte_bandwidth","wan_active_band")};
         p.sinr10=number(&signal[snr]).filter(|n|(-30.0..=60.0).contains(n)).map_or(-9999,|v|(v*10.0).round() as i32);
         p.bandwidth=number(&signal[bw]).filter(|n|(1.0..=400.0).contains(n)).unwrap_or(0.0) as i32;
-        text(&mut p.band,&crate::agent::model::text(&signal[band]));
+        let primary_band = crate::agent::model::text(&signal[band]);
+        let (ca_cnt, ca_band, ca_bw) = aggregate_carriers(signal, &primary_band);
+        if ca_cnt >= 2 {
+            p.ca_cnt = ca_cnt;
+            text(&mut p.band, &ca_band);
+            if ca_bw > p.bandwidth {
+                p.bandwidth = ca_bw;
+            }
+        } else {
+            text(&mut p.band, &primary_band);
+        }
         text(&mut p.carrier,&ui.get_carrier_label());
         text(&mut p.rat,&ui.get_network_mode());
         text(&mut p.radio,&ui.get_cell_info());
@@ -1053,6 +1121,8 @@ mod tests {
         assert_eq!(action(4,220,58,0,0),Theme);
         assert_eq!(action(4,250,113,200,1),Brightness(100));
         assert_eq!(action(4,244,113,-300,1),Brightness(10));
+        assert_eq!(action(4,160,58,0,0),Open("usb"));
+        assert_eq!(action(4,282,58,0,0),Open("screen-prefs"));
         assert_eq!(action(3,20,34,100,10),Ignore);
         assert_eq!(action(2,-1,45,0,0),Ignore);
         assert_eq!(action(2,5,44,0,25),Ignore);
@@ -1151,6 +1221,15 @@ mod tests {
         let radio = slot_frame(&base, 0);
         assert_eq!(radio.rx[47], 1);
         assert_eq!(radio.rate_known, 0);
+        let ca = serde_json::json!({
+            "nr5g_pci": 101,
+            "nr5g_action_channel": 627264,
+            "nr5g_action_band": "n78",
+            "nr5g_bandwidth": "100",
+            "nrca": "101,n78,0,627264,100;101,n78,1,633984,100"
+        });
+        let (cnt, band, bw) = aggregate_carriers(&ca, "n78");
+        assert_eq!((cnt, band.as_str(), bw), (2, "n78+n78", 200));
     }
 
     #[cfg(all(target_arch="aarch64",feature="device"))]
@@ -1192,7 +1271,7 @@ mod tests {
             ("traffic",json!({"real_rx_speed":10800000,"real_tx_speed":975000})),
             ("operating",json!({"airplane":{"enabled":false},"mobile_data":{"enabled":true}})),
         ]);
-        let refresh=|s:&Snapshot|{app.state.borrow_mut().vantage.refresh(ui,s,"1.84 GB","32.6 GB");};
+        let refresh=|s:&Snapshot|{app.state.borrow_mut().vantage.refresh(ui,s,"1.84 GB","32.6 GB",(85,1,1));};
         let settle = || {
             for _ in 0..48 {
                 if !ui.get_vantage_animating() {

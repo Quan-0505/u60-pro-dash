@@ -27,7 +27,14 @@ impl History {
         if let Some(signal) = s.get("signal")
             && let Some(kind) = signal["network_type"].as_str().filter(|s| !s.is_empty())
         {
-            values.push((crate::i18n::tr("蜂窝网络类型"), kind.into()));
+            let kind_zh = match kind {
+                "SA" | "NR5G-SA" | "5G_SA" => "5G SA",
+                "ENDC" | "LTE-NSA" | "NSA" => "5G NSA",
+                "LTE" | "LTE_CA" => "4G LTE",
+                "NO_SERVICE" => "无服务",
+                other => other,
+            };
+            values.push((crate::i18n::tr("蜂窝网络类型"), kind_zh.into()));
         }
         let mut changed = false;
         for (k, v) in values {

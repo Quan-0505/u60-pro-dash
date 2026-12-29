@@ -559,4 +559,92 @@ mod tests {
         assert!(p2.rows.iter().any(|(k, v)| k == "聚合状态" && v.contains("2CC 载波聚合")));
         assert!(p2.rows.iter().any(|(k, v)| k == "聚合总带宽" && v == "200 MHz"));
     }
+
+    #[test]
+    fn bugfix_regressions_proxy_sim_and_515_fallbacks() {
+        // proxy-groups detail hides duplicate list and shows group name in title
+        let pg_data = Data::from([
+            ("status".into(), Ok(json!({"running": true, "external": true}))),
+            ("groups".into(), Ok(json!([
+                {"name": "proxy", "selected": "JP-1", "selectable": true, "choices": ["JP-1", "HK-1"]},
+                {"name": "ai", "selected": "JP-1", "selectable": true, "choices": ["JP-1", "SG-1"]},
+            ]))),
+            ("__selection".into(), Ok(json!("ai"))),
+        ]);
+        let pg = crate::features::page("proxy-groups", &pg_data);
+        assert_eq!(pg.title.as_deref(), Some("策略组 · ai"));
+        assert!(pg.items.is_empty());
+
+        // sim-info maps current_sim_slot=1 + seecom_card_flag=0 to external slot, 2 to internal
+        let sim_ext = Data::from([
+            ("sim".into(), Ok(json!({"sim_states": "sim ready", "Operator": "CUCC", "current_sim_slot": "1", "seecom_card_flag": "0"}))),
+        ]);
+        let sp_ext = crate::features::page("sim-info", &sim_ext);
+        assert!(sp_ext.rows.iter().any(|(k, v)| k == "卡槽" && v == "外置卡槽"));
+        let sim_int = Data::from([
+            ("sim".into(), Ok(json!({"sim_states": "sim ready", "Operator": "CMCC", "current_sim_slot": "2", "seecom_card_flag": "0"}))),
+        ]);
+        let sp_int = crate::features::page("sim-info", &sim_int);
+        assert!(sp_int.rows.iter().any(|(k, v)| k == "卡槽" && v == "内置卡"));
+
+        // 5.15 unsupported pages degrade gracefully without dead switches
+        let upnp_d = Data::from([("settings".into(), Ok(json!({"supported": false})))]);
+        let upnp_p = crate::features::page("upnp", &upnp_d);
+        assert!(upnp_p.fields.is_empty() && upnp_p.actions.is_empty());
+
+        let qos_d = Data::from([("settings".into(), Ok(json!({"supported": false})))]);
+        let qos_p = crate::features::page("qos", &qos_d);
+        assert!(qos_p.fields.is_empty() && qos_p.actions.is_empty());
+
+        let vpn_d = Data::from([("settings".into(), Ok(json!({"alg_sip_enable": "1"})))]);
+        let vpn_p = crate::features::page("vpn", &vpn_d);
+        assert_eq!(vpn_p.fields.len(), 1);
+        assert_eq!(vpn_p.fields[0].key, "alg_sip_enable");
+        assert!(vpn_p.fields[0].available);
+
+        let dom_d = Data::from([("rules".into(), Ok(json!({})))]);
+        let dom_p = crate::features::page("domain", &dom_d);
+        assert!(dom_p.fields.is_empty() && dom_p.actions.is_empty() && !dom_p.content.is_empty());
+
+        let stc_d = Data::from([
+            ("params".into(), Err(crate::agent::Error::Unsupported)),
+            ("status".into(), Err(crate::agent::Error::Unsupported)),
+        ]);
+        let stc_p = crate::features::page("stc", &stc_d);
+        assert!(stc_p.fields.is_empty() && stc_p.actions.is_empty() && !stc_p.content.is_empty());
+
+        // speedtest phase & sim-pin state localized; sms store/date formatted
+        let st_d = Data::from([("progress".into(), Ok(json!({"phase": "download"})))]);
+        let st_p = crate::features::page("speedtest", &st_d);
+        assert!(st_p.rows.iter().any(|(k, v)| k == "测速阶段" && v == "下行测速"));
+
+        let pin_d = Data::from([
+            ("sim".into(), Ok(json!({"sim_states": "sim ready", "pin_status": "0", "pinnumber": "3"}))),
+            ("trials".into(), Ok(json!({"available_trials": 3}))),
+        ]);
+        let pin_p = crate::features::page("sim-pin", &pin_d);
+        assert!(pin_p.rows.iter().any(|(k, v)| k == "SIM 状态" && v == "就绪"));
+
+        let sms_d = Data::from([
+            ("internal".into(), Ok(json!({"messages": [{"id": "7", "number": "10010", "date": "26;12;29;20;15;30;+8", "mem_store": "1", "tag": "0", "content": "ok"}]}))),
+            ("card".into(), Ok(json!({"messages": []}))),
+            ("__selection".into(), Ok(json!("7"))),
+        ]);
+        let sms_p = crate::features::page("sms-inbox", &sms_d);
+        assert!(sms_p.rows.iter().any(|(k, v)| k == "存储" && v == "设备存储"));
+        assert!(sms_p.rows.iter().any(|(k, v)| k == "时间" && v == "2026-12-29 20:15:30"));
+
+        // signal-live maps SA/ENDC to readable labels
+        let sig_d = Data::from([("signal".into(), Ok(json!({"network_type": "ENDC", "network_provider": "CUCC", "nr5g_rsrp": -90})))]);
+        let sig_p = crate::features::page("signal-live", &sig_d);
+        assert!(sig_p.rows.iter().any(|(k, v)| k == "网络制式" && v == "5G NSA"));
+
+        // sms-forward new rule uses Chinese type label
+        let fwd_d = Data::from([
+            ("config".into(), Ok(json!({"revision": 1, "config": {"rules": []}}))),
+            ("__selection".into(), Ok(json!("new:sms"))),
+        ]);
+        let fwd_p = crate::features::page("sms-forward", &fwd_d);
+        assert_eq!(fwd_p.title.as_deref(), Some("新增 短信 规则"));
+    }
 }

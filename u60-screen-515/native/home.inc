@@ -5,7 +5,7 @@ static void draw_page_home(const Frame *p, gfx_ctx_t *g, const u60_state_t *s, c
 {
     char buf[96], v1[24], u1[12], v2[24], u2[12];
     int pkind = power_mode_kind(s);
-    int traf_warn = is_traffic_warn(s);
+    int traf_warn = (p->traf_warn != 0) || is_traffic_warn(s);
 
     /* 1. Cellular Hero Card (y=34, h=90): opens Page 0 (网络) */
     gfx_glass_card(g, 10, 34, 300, 90, 16, 0);

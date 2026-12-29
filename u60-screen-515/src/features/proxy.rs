@@ -140,22 +140,10 @@ pub fn page(id: &str, readings: &Data) -> Page {
     } else {
         let groups = data(readings, "groups").as_array();
         if let Some(groups) = groups {
-            p.items = groups
-                .iter()
-                .filter_map(|g| {
-                    Some(Item {
-                        id: g["name"].as_str()?.into(),
-                        title: g["name"].as_str()?.into(),
-                        subtitle: crate::i18n::format(
-                            "当前：{0}",
-                            &[shown(&g["selected"]).to_string()],
-                        ),
-                    })
-                })
-                .collect();
             if let Some(g) =
                 selected(readings).and_then(|name| groups.iter().find(|g| g["name"] == name))
             {
+                p.title = Some(format!("策略组 · {}", shown(&g["name"])));
                 p.row(crate::i18n::tr("选择组"), &g["name"]);
                 p.row(crate::i18n::tr("当前节点"), &g["selected"]);
                 if g["selectable"] == true {
@@ -181,6 +169,20 @@ pub fn page(id: &str, readings: &Data) -> Page {
                 } else {
                     p.note = crate::i18n::tr("这个组按配置自动选择节点。").into();
                 }
+            } else {
+                p.items = groups
+                    .iter()
+                    .filter_map(|g| {
+                        Some(Item {
+                            id: g["name"].as_str()?.into(),
+                            title: g["name"].as_str()?.into(),
+                            subtitle: crate::i18n::format(
+                                "当前：{0}",
+                                &[shown(&g["selected"]).to_string()],
+                            ),
+                        })
+                    })
+                    .collect();
             }
         }
         if p.note.is_empty() {
