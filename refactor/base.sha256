@@ -451,7 +451,7 @@ db45fa380a12e8bc7a5eaf22d833fa62818b64b1e15bc66113fb0dd383724f8d  zte-agent/ui/t
 c09d6f32fd2a31f3c53c205e0e2d1af4ae3dad2b9b56114872f3f1ab6664dae9  zte-agent/ui/tests/https.cjs
 7f3c8e05bb6bae31013a19ab5ecf9b5dbdc69f1937d6cf4e6934fe2afc7ce774  zte-agent/ui/tests/i18n-browser.cjs
 a5142609d389499355472b52429ee1cfcd36d80d7831c03ab0e37e350e51cf2a  zte-agent/ui/tests/i18n.cjs
-3fc77a4b970efd020e8e89213c1eb8d6e4e7901dd84e2e34b86d62c50f3d7672  zte-agent/ui/tests/navigation.cjs
+78c5aab26cf7579456c111c6b17f16ce6fa25e6dcaf33d0d1b2a0a088fe0dc15  zte-agent/ui/tests/navigation.cjs
 927d88ca87fb12a4fdf9cb9a923921887014583543e6bbdd5e1e7f0d37a68b6f  zte-agent/ui/tests/numbers.cjs
 8eea92790d709f5537f426cdbf01fe1c4bdb11ef02e8b0436d85c41a9c60835c  zte-agent/ui/tests/proxy-panel.cjs
 c327e072d4e7e7a25130c261a300943a8967030cc8e9392913fd9c643e7d412c  zte-agent/ui/tests/remote-services.cjs

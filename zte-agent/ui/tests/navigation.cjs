@@ -56,7 +56,22 @@ const assert=require('node:assert/strict'),http=require('node:http'),fs=require(
     await page.evaluate(()=>{window.confirmationResult=undefined;OpenU60UI.confirm('Review another change','This is still only a local fixture.',{label:'Apply change'}).then(value=>window.confirmationResult=value);});await page.waitForFunction(()=>document.querySelector('.confirm-dialog').open);await page.locator('.confirm-dialog').getByRole('button',{name:'Apply change',exact:true}).click();await page.waitForFunction(()=>window.confirmationResult===true&&!document.querySelector('.confirm-dialog').open);await dock(page,`${name} popup confirmation`,844);
     // Live data, network loss and return from a background tab must not hide navigation.
     for(const stream of streams)send(stream,'patch',{battery:reading({capacity:62})});await page.waitForFunction(()=>document.querySelector('#battery').textContent==='62');await dock(page,`${name} live update`,844);offline=true;for(const stream of streams)stream.destroy();await page.waitForFunction(()=>!OpenU60Console.connected);await page.locator('.nav-group[data-group=sms] > summary').click();await page.waitForFunction(()=>OpenU60Navigation.current.group==='sms');await dock(page,`${name} offline escape`,844);offline=false;await page.evaluate(()=>{OpenU60Console.refresh();});await page.waitForFunction(()=>OpenU60Console.connected);
-    await page.emulateMedia({reducedMotion:'reduce'});await go(page,'dashboard/overview');assert.equal(await page.evaluate(()=>document.querySelector('#main').getAnimations().length),0);await page.evaluate(()=>{OpenU60UI.confirm('Reduced motion','No animation required.');});await page.waitForFunction(()=>document.querySelector('.confirm-dialog').open);assert.equal(await page.evaluate(()=>document.querySelector('.confirm-dialog').getAnimations().length),0);await page.locator('.confirm-dialog').getByRole('button',{name:'Cancel',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('.confirm-dialog').open);await dock(page,`${name} reduced motion`,844);
+    // WebKit may acknowledge emulation before the page receives the media change.
+    await page.evaluate(()=>{
+      const preference=matchMedia('(prefers-reduced-motion:reduce)');
+      window.reducedMotionApplied=preference.matches;
+      preference.addEventListener('change',event=>{window.reducedMotionApplied=event.matches;},{once:true});
+    });
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.waitForFunction(()=>window.reducedMotionApplied===true);
+    await go(page,'dashboard/overview');
+    assert.equal(await page.evaluate(()=>document.querySelector('#main').getAnimations().length),0,`${name}: reduced page motion`);
+    await page.evaluate(()=>{OpenU60UI.confirm('Reduced motion','No animation required.');});
+    await page.waitForFunction(()=>document.querySelector('.confirm-dialog').open);
+    assert.equal(await page.evaluate(()=>document.querySelector('.confirm-dialog').getAnimations().length),0,`${name}: reduced dialog motion`);
+    await page.locator('.confirm-dialog').getByRole('button',{name:'Cancel',exact:true}).click();
+    await page.waitForFunction(()=>!document.querySelector('.confirm-dialog').open);
+    await dock(page,`${name} reduced motion`,844);
     await context.close();
   }
   const chrome=await chromium.launch({headless:true,channel:'chrome'});await run(chrome,'chrome');
