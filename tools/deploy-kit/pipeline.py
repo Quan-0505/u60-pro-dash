@@ -51,9 +51,14 @@ def rust(name, args, cwd, minimum, ignored=(), **env):
 
 
 def host(m9, lab):
+    if not os.access('/usr/bin/sqlite3', os.X_OK):
+        raise ValueError('The plugin round-trip test needs /usr/bin/sqlite3 inside the lab')
     result = {}
+    # Deployment fixtures restart background daemons. Keep even orphaned children in the suite.
+    isolate = ['unshare', '--pid', '--fork', '--mount-proc', '--kill-child=KILL',
+               '--propagation', 'private'] if lab else []
     for name in ('scripts/tests', 'u60-screen-515/scripts/tests', 'u60-screen/scripts/tests'):
-        output = run([*PY, '-m', 'unittest', 'discover', '-s', name])
+        output = run([*isolate, *PY, '-m', 'unittest', 'discover', '-s', name])
         count = int(re.search(r'Ran (\d+) tests?', output)[1])
         if count < (48 if name == 'scripts/tests' else 7) or 'skipped=' in output:
             raise ValueError(f'Unexpected coverage: {name}')

@@ -9,7 +9,7 @@
 | 实时事件及设备状态 | `telemetry::TopicEvent`、`Snapshot` | `zte-agent` 保持 SSE v1 格式。5.15 和 6060 在各自连接上验证 `hello`、序号、错误和初始数据年龄。时间戳、重连、鉴权由各端管理 |
 | 射频与载波 | `telemetry::Radio`、`aggregate_carriers` | 共享 4G/5G 选择、信号格和无服务判定。小屏保留载波去重。M4 保留历史采集范围与精度 |
 | 流量与供电 | `Traffic`、`Power` | 速率使用 B/s，累计量使用 B。只在显示时转成 Mbps 或 KB/s。供电依据物理连接、OTG、充电及旁路状态判别，充电上限和设备写入仍由原服务管理 |
-| M4 观测 | `observer::Sample`、`history` | insight 和 mirror 使用同一套样本及分段聚合。`Snapshot::from_observer` 与浏览器 `observer` 接收已校验的 M4 sample。WAN 字节差除以 1 至 20 秒采样间隔，重置和缺样时速率未知。M4 没有供电与累计计数，保留空值 |
+| M4 观测 | `observer::Sample`、`history` | insight 和 mirror 使用同一套样本及分段聚合。`Snapshot::from_observer` 与浏览器 `observer` 接收已校验的 M4 sample。WAN 字节差除以 1 至 20 秒采样间隔，重置和缺样时速率未知。M4 没有供电与累计计数，保留空值。桌面端将鼠标悬停在采样时间上可核对 CPU 和上下行速率 |
 | 三地互联与服务 | `projection::Facts`、`SiteView`、`project` | M5 v1 只读输出按小屏与 Web 分开。检查时钟、新鲜度、三个站点、保护规则、已验证路径和探测。区分 WG 主用、TS 接管、备用异常、双路故障和证据不足。Web 附独立过期时间 |
 | M7 回顾 | `review::Report`、`attach` | 检查版本、时间、覆盖范围及与当前快照的对应关系。小屏仅获摘要，Web 接收经校验的报告。桌面历史、确认操作和文件权限保留在原进程 |
 

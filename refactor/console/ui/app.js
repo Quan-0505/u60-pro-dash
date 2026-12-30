@@ -339,7 +339,7 @@
   }
   function renderLive(light=false){
     const s=latest.sample,f=s.flow,o=s.owner;
-    const {radio}=window.U60Protocol.observer(s);
+    const {radio,device,traffic}=window.U60Protocol.observer(s);
     const r=radio.rsrp_dbm===null?null:radio;
     const state=projection(),{health,mesh}=state;
     const {online,ts}=mesh;
@@ -353,6 +353,11 @@
     sameText('title',view==='live'?(stale?'当前状态待核实':attention?'网络观测有待核实项':wg===3?'三地主链路正常':online===3?'三地可达，备用链路承载中':'三地路径待核实'):view==='peers'?'对端与保活':view==='timeline'?'网络事件时间线':view==='tcp'?'重传对照':view==='replay'?'故障回放':'管理与保护');
     sameClass('stateDot','dot'+(stale?' neutral':attention?' alert':''));
     sameText('sampleAt',(stale?'上次读数 ':'采样于 ')+stamp(s.at,true));
+    $('sampleAt').title=stale?'':[
+      'CPU '+(device.cpu_percent==null?'—':fmt(device.cpu_percent)+'%'),
+      '下行 '+rate(traffic.rx_bytes_per_second)+' Mbps',
+      '上行 '+rate(traffic.tx_bytes_per_second)+' Mbps'
+    ].join(' · ');
     sameClass('fresh','badge '+(stale||attention?'warn':'good'));
     sameText('fresh',stale?'读数已过期':attention?'需要关注':'已连接');
     sameHTML('stats',[
@@ -508,6 +513,7 @@
     $('stateDot').className='dot neutral';
     $('title').textContent='当前状态待核实';$('fresh').textContent='没有新读数';
     $('fresh').className='badge warn';
+    $('sampleAt').title='';
     $('sampleAt').textContent=latest?'上次读数 '+stamp(latest.sample.at,true):'未确认设备';
     latest=null;connection=null;transfer(null);
     $('content').hidden=true;$('busy').hidden=false;

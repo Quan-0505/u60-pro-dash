@@ -19,6 +19,7 @@ class Offline{
 }
 async function run(){
  const session=new Offline();
+ Object.assign(session.bundle.now.sample.flow,{cpu:0,elapsed:10,wan:{down:12500000,up:0},reset:false});
  const call=session.call.bind(session);
  session.call=async op=>{
    actions.push(op);
@@ -43,6 +44,7 @@ async function run(){
  }
  try{
    await p.waitForSelector('#review6 .r6-lines');assert.equal(actions[0],'series');
+   assert.equal(await p.getAttribute('#sampleAt','title'),'CPU 0% · 下行 10.0 Mbps · 上行 0 Mbps');
    assert.equal(await p.locator('.r6-track').count(),3);
    assert.equal(await p.locator('.r6-cell').count(),180);
    assert.equal(await active(24),1);
@@ -101,6 +103,7 @@ async function run(){
      await p.click('[data-page=live]');
      session.bundle=snapshot();session.failure=true;await refresh();
      assert(!(await p.isVisible('#content')));assert.equal(await p.locator('#reviewBody').textContent(),'');
+     assert.equal(await p.getAttribute('#sampleAt','title'),'');
      session.failure=false;session.connection++;await refresh();
      assert.equal(await events.count(),2);assert.match(await review.innerText(),/29 秒/);
      assert.match(await p.innerText('#qualityList'),/等待可比/);
