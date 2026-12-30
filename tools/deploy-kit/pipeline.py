@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import browser
@@ -161,14 +162,41 @@ def device_flags(env):
     return ['--config', f'target.{TARGET}.rustflags=' + json.dumps(flags, ensure_ascii=False)]
 
 
+@contextmanager
+def screen_protocol(screen):
+    # Cargo hashes absolute paths for dependencies outside this standalone workspace.
+    # Give the same sources a stable workspace-relative name without changing either lock.
+    source = screen.parent / 'core-protocol'
+    link = screen / 'native/out/core-protocol'
+    if (source.resolve() != source or not (source / 'Cargo.toml').is_file()
+            or link.parent.resolve() != link.parent):
+        raise ValueError('Unexpected screen protocol or native output directory')
+    relative = Path(os.path.relpath(source, link.parent))
+    link.symlink_to(relative, target_is_directory=True)
+    try:
+        yield link
+    finally:
+        if link.is_symlink() and link.readlink() == relative:
+            link.unlink()
+
+
 def executable(command, folder=SCREEN, target='u60-screen'):
     # Never pick a stale binary by glob or timestamp.
     env = os.environ.copy()
     flags = device_flags(env) if TARGET in command else []
-    proc = subprocess.run(['cargo', command[0], *flags,
-                           '--message-format=json-render-diagnostics', *command[1:]],
-                          cwd=folder, env=env, stdout=subprocess.PIPE, check=True, timeout=3600)
-    files = [item['executable'] for item in map(json.loads, proc.stdout.splitlines())
+    device = folder == SCREEN and TARGET in command
+    with screen_protocol(folder) if device else nullcontext() as link:
+        if link:
+            flags.extend(['--config', 'paths=' + json.dumps([str(link)], ensure_ascii=False)])
+        proc = subprocess.run(['cargo', command[0], *flags,
+                               '--message-format=json-render-diagnostics', *command[1:]],
+                              cwd=folder, env=env, stdout=subprocess.PIPE, check=True, timeout=3600)
+        artifacts = [item for item in map(json.loads, proc.stdout.splitlines())
+                     if item.get('reason') == 'compiler-artifact']
+        if link and {Path(item['manifest_path']) for item in artifacts
+                     if item['target']['name'] == 'core_protocol'} != {link / 'Cargo.toml'}:
+            raise ValueError('Cargo did not use the workspace-relative shared protocol')
+    files = [item['executable'] for item in artifacts
              if item.get('executable') and item['target']['name'] == target]
     if len(files) != 1 or not Path(files[0]).is_file():
         raise ValueError(f'Expected exactly one Cargo artifact for {target}')

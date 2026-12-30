@@ -154,6 +154,42 @@ class ContractTests(unittest.TestCase):
                 self.assertEqual(pipeline.device_flags(env), [])
                 self.assertEqual(env['CARGO_ENCODED_RUSTFLAGS'].split('\x1f'), ['-C', 'opt-level=s', *flags])
 
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Device builds use Linux')
+    def test_screen_protocol_uses_one_source_and_cleans_up(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            for name in ('short', 'another checkout'):
+                screen = root / name / 'u60-screen-515'
+                source = screen.parent / 'core-protocol'
+                source.mkdir(parents=True)
+                (source / 'Cargo.toml').touch()
+                (screen / 'native/out').mkdir(parents=True)
+                with self.assertRaisesRegex(RuntimeError, 'interrupted'):
+                    with pipeline.screen_protocol(screen) as link:
+                        self.assertEqual(link.relative_to(screen).as_posix(), 'native/out/core-protocol')
+                        self.assertTrue(link.samefile(source))
+                        raise RuntimeError('interrupted')
+                self.assertFalse(link.is_symlink())
+                link.write_bytes(b'keep')
+                with self.assertRaises(FileExistsError), pipeline.screen_protocol(screen):
+                    self.fail('existing build input replaced')
+                self.assertEqual(link.read_bytes(), b'keep')
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Device builds use Linux')
+    def test_cargo_cannot_silently_ignore_the_protocol_override(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            screen = root / 'u60-screen-515'
+            (screen / 'native/out').mkdir(parents=True)
+            (root / 'core-protocol').mkdir()
+            (root / 'core-protocol/Cargo.toml').touch()
+            with patch.object(pipeline, 'SCREEN', screen), patch.object(pipeline.subprocess, 'run') as run:
+                run.return_value.stdout = b''
+                with self.assertRaisesRegex(ValueError, 'shared protocol'):
+                    pipeline.executable(['build', *pipeline.DEVICE], screen)
+                self.assertTrue(any(x.startswith('paths=') for x in run.call_args.args[0]))
+                self.assertFalse((screen / 'native/out/core-protocol').is_symlink())
+
     def test_layout_unchanged_and_reordering_changes_symbols(self):
         for source in ('', 'i32', 'i32 a a', 'str[3] title', 'raw x', 'i32[0] a'):
             with self.assertRaises(ValueError):
