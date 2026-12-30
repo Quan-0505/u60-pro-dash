@@ -55,10 +55,7 @@ pub fn number(value: &Value) -> Option<f64> {
         .filter(|v| v.is_finite())
 }
 pub(super) fn signal_offline(signal: &Value) -> bool {
-    matches!(
-        signal["network_type"].as_str(),
-        Some("NO_SERVICE" | "OFFLINE" | "DISCONNECTED" | "SEARCH" | "SEARCHING")
-    )
+    core_protocol::telemetry::no_service(signal["network_type"].as_str().unwrap_or(""))
 }
 pub(super) fn signal_metric(signal: &Value, key: &str, min: f64, max: f64) -> Option<f64> {
     number(&signal[key]).filter(|n| !signal_offline(signal) && (min..=max).contains(n))
@@ -236,15 +233,14 @@ pub fn page(id: &str, readings: &Data) -> Page {
                     p.rows.push(("网络制式".into(), net_op));
                 }
                 let mut rf_parts = Vec::new();
-                let use_nr = signal_metric(sig, "nr5g_rsrp", -160., -20.).is_some();
-                let pfx = if use_nr { "nr5g" } else { "lte" };
-                if let Some(v) = signal_metric(sig, &format!("{pfx}_rsrp"), -160., -20.) {
+                let radio = core_protocol::telemetry::Radio::read(sig);
+                if let Some(v) = radio.rsrp_dbm {
                     rf_parts.push(format!("RSRP {:.0}", v));
                 }
-                if let Some(v) = signal_metric(sig, &format!("{pfx}_snr"), -30., 60.) {
+                if let Some(v) = radio.sinr_db {
                     rf_parts.push(format!("SINR {:.1}", v));
                 }
-                if let Some(v) = signal_metric(sig, &format!("{pfx}_rsrq"), -50., 0.) {
+                if let Some(v) = radio.rsrq_db {
                     rf_parts.push(format!("RSRQ {:.0}", v));
                 }
                 if !rf_parts.is_empty() {
@@ -478,7 +474,8 @@ pub fn page(id: &str, readings: &Data) -> Page {
             }
             p.rows.push((
                 crate::i18n::tr("供电状态").into(),
-                crate::agent::model::Power::read(b, charger).label().into(),
+                crate::agent::model::power_label(crate::agent::model::Power::read(b, charger))
+                    .into(),
             ));
             let bypass = flag(&charger["direct_power_supply_mode"]);
             p.row(

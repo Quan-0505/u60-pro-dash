@@ -806,7 +806,7 @@ impl State {
             ui.set_charging(dashboard.power == crate::agent::model::Power::Charging);
             ui.set_external_power(dashboard.power.external());
             ui.set_bypass_power(dashboard.power == crate::agent::model::Power::Bypass);
-            ui.set_power_label(dashboard.power.label().into());
+            ui.set_power_label(crate::agent::model::power_label(dashboard.power).into());
             ui.set_signal_level(dashboard.signal_level);
             ui.set_network_badge(dashboard.network_badge.into());
             ui.set_download(dashboard.download.into());

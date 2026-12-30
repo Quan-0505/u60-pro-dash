@@ -4,6 +4,12 @@ Notable changes to OpenU60 (the `zte-agent` for the ZTE U60 Pro, and the iOS, An
 
 ## [Unreleased]
 
+### U60 Pro 5.15 · Phase 2
+
+- 提取 [core-protocol](docs/phase-2.md)，统一小屏、6060 和桌面观测端的遥测单位、有效期与三地互联判定。合并两套 M4 样本与历史聚合代码，保留现有 M5/M7 格式和各端权限。
+- 6060 管理端区分零速、过期、飞行模式和电池供电，过滤同一事件流内的乱序与重复消息。
+- 验收增加共享层宿主机与 ARM64 测试及 Rust、浏览器逐例对照。保留 Phase 1 原始测试清单、帧 ABI、120 张截图和 28 个原生场景摘要。
+
 ### U60 Pro 5.15 · Phase 1
 
 - 新增 [离线验收与本地打包入口](docs/phase-1.md)，保留 GitHub `40fbad3` 的 99 项 ARM64 测试，核对 120 张截图、28 个 RGB565 场景和 85 个页面入口。

@@ -303,6 +303,10 @@ const streams = {
             start(controller) {
               const enc = new TextEncoder();
               controller.enqueue(enc.encode(body));
+              window.sendSample = (topic, data, seq, age_ms, error) => {
+                const event = JSON.stringify({ seq, age_ms, error, data });
+                controller.enqueue(enc.encode("event: " + topic + "\ndata: " + event + "\n\n"));
+              };
               const timer = setInterval(
                 () => controller.enqueue(enc.encode(": keepalive\n\n")),
                 5000,
@@ -497,8 +501,57 @@ const streams = {
     );
     await page.getByText("Network topology", { exact: true }).waitFor();
     await page.getByText("China Unicom", { exact: true }).waitFor();
+    const feed = (topic, data, seq, age = 0, error = null) =>
+      page.evaluate((args) => window.sendSample(...args), [topic, data, seq, age, error]);
+    const visible = (text) => page.getByText(text, { exact: true }).first().waitFor();
+    const rates = (down, up) => page.waitForFunction(([a, b]) => {
+      const values = [...document.querySelectorAll(".live-rates strong")];
+      return values.length === 2 && values[0].textContent === a && values[1].textContent === b;
+    }, [down, up]);
+    await rates("10.0", "1.0");
+    await visible("Charging");
+    const direct = { direct_power_supply_mode: "enable", charger_connect: 1 };
+    await feed("charger", direct, 2);
+    await visible("Direct power");
+    await feed("charger", { ...direct, charger_connect: 0 }, 3);
+    await visible("On battery");
+    await feed("charger", { ...direct, otg_powerbank_state: true }, 4);
+    await feed("battery", { status: "Full", capacity: 100 }, 2);
+    await visible("100%");
+    await visible("On battery");
+    await feed("charger", streams.charger, 5);
+    await visible("Fully charged");
+    await feed("battery", { status: "Discharging", capacity: 92 }, 3);
+    await visible("Plugged in");
+    await feed("battery", streams.battery, 4);
+    await visible("Charging");
+    await feed("traffic", { real_rx_speed: 0, real_tx_speed: 0 }, 2, 2000);
+    await rates("0.0", "0.0");
+    await feed("traffic", streams.traffic, 3, 2001);
+    await rates("—", "—");
+    await feed("traffic", streams.traffic, 4);
+    await rates("10.0", "1.0");
+    await feed("traffic", streams.traffic, 5, 0, "unavailable");
+    await rates("—", "—");
+    await feed("traffic", streams.traffic, 6);
+    await rates("10.0", "1.0");
+    await feed("traffic", null, 5, 0, "delayed");
+    await feed("traffic", null, 6, 0, "duplicate");
+    await feed("traffic", null, -1, 0, "invalid");
+    await feed("signal", { ...streams.signal, nr5g_rsrp: -86, nr5g_snr: 12.5 }, 2);
+    await visible("-86 dBm");
+    await visible("12.5 dB");
+    await rates("10.0", "1.0");
+    await feed("signal", { ...streams.signal, nr5g_rsrp: -86, network_type: "NO_SERVICE" }, 3);
+    await page.getByText("-86 dBm", { exact: true }).waitFor({ state: "hidden" });
+    await feed("signal", streams.signal, 4);
+    await visible("China Unicom");
     await page.locator(".language-select").selectOption("zh-Hans");
     await page.getByText("中国联通", { exact: true }).waitFor();
+    await feed("charger", { ...direct, charger_connect: 0 }, 6);
+    await visible("电池供电");
+    await feed("charger", streams.charger, 7);
+    await visible("充电中");
     assert.equal(
       await page.getByText("10.0", { exact: true }).count(),
       1,

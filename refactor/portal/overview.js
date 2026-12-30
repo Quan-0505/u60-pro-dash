@@ -23,6 +23,8 @@
     const at=t=>num(t)?[Math.floor(t/3600+8)%24,Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,'0')).join(':'):'—';
     const bytes=n=>{if(!num(n))return '—';let i=0;while(n>=1024&&i<4){n/=1024;i++}return n.toFixed(i===0?0:1)+' '+['B','KiB','MiB','GiB','TiB'][i]};
     const keys=['changeRoute','selectProxy','changeKeepalive','restart','local','audit','usage','history','restrict'];
+    /* @u60-protocol */
+    const {policy,site}=globalThis.U60Protocol;
     /* @u60-compare */
 
     // M8.2 using M7 review data. One optional, bounded summary within the existing authenticated read.
@@ -31,8 +33,8 @@
     $('m5-services').after(review);
     let hours=24;
     const match=(r,v,n)=>{
-      if(r?.version!==7||r.core!==v.sampled.core||!valid(n,r.core,25)||!valid(n,r.at,24)||
-        !valid(r.at,r.core,25)||!valid(r.at,r.logged,18)||(r.peers!==null&&!valid(r.at,r.peers,21))||
+      if(r?.version!==policy.REVIEW_VERSION||r.core!==v.sampled.core||!valid(n,r.core,policy.ROUTE_TTL)||!valid(n,r.at,policy.REVIEW_TTL)||
+        !valid(r.at,r.core,policy.ROUTE_TTL)||!valid(r.at,r.logged,policy.HEARTBEAT_TTL)||(r.peers!==null&&!valid(r.at,r.peers,policy.PEER_TTL))||
         !Array.isArray(r.windows)||r.windows.length!==4)return false;
       return r.windows.every((w,i)=>{
         const d=w?.drops,h=range[i],low=r.core-r.core%60+60-h*3600;
@@ -118,7 +120,7 @@
     }
     const checked=d=>{
       const v=d?.view,s=v?.sampled,p=v?.permissions,u=d?.until;
-      return v?.schema===5&&v.version===1&&v.surface==='web'&&num(v.at)&&p?.read===true&&p.probe==='denied'&&keys.every(k=>p[k]===false)&&
+      return v?.schema===policy.VIEW_SCHEMA&&v.version===policy.VERSION&&v.surface==='web'&&num(v.at)&&p?.read===true&&p.probe==='denied'&&keys.every(k=>p[k]===false)&&
         s&&['core','access','routes','proxy','journal'].every(k=>okTime(s[k])&&(s[k]===null||s[k]<=v.at))&&
         marks.includes(v.access)&&marks.includes(v.dns)&&Object.hasOwn(capture,v.capture)&&typeof v.protected==='boolean'&&
         Array.isArray(v.sites)&&v.sites.length===3&&Array.isArray(u?.sites)&&u.sites.length===3&&okTime(u.heartbeat)&&
@@ -149,7 +151,7 @@
       const p=x.power??{};
       const temp=Number.isSafeInteger(p.battery_deci_c)&&p.battery_deci_c>=-400&&p.battery_deci_c<1300?' · '+(p.battery_deci_c/10).toFixed(1)+' °C':'';
       $('m2-flow').append(row('供电 · '+at(x.sampled),(p.source==='usb'?'USB 供电':p.source==='battery'?'电池供电':'未知')+temp));
-      if(!Array.isArray(x.proxy?.groups)||!num(x.proxy.sample_age_s)||!valid(n,x.sampled-x.proxy.sample_age_s,95))return;
+      if(!Array.isArray(x.proxy?.groups)||!num(x.proxy.sample_age_s)||!valid(n,x.sampled-x.proxy.sample_age_s,policy.PROXY_TTL))return;
       for(const g of x.proxy.groups){
         const i=roles.indexOf(g?.role);if(i<0)continue;
         const count=v=>num(v)?String(v):'—';
@@ -163,23 +165,20 @@
       const elapsed=Math.max(0,performance.now()-stamp);
       if(elapsed>=22000){waiting();return}
       const {view:v,until:u}=current,n=v.at+Math.floor(elapsed/1000),s=v.sampled;
-      const recent=valid(n,s.core,25),access=recent&&valid(n,s.access,25),routes=recent&&valid(n,s.routes,25);
+      const recent=valid(n,s.core,policy.ROUTE_TTL),access=recent&&valid(n,s.access,policy.ROUTE_TTL),routes=recent&&valid(n,s.routes,policy.ROUTE_TTL);
       const guarded=routes&&v.protected;
-      const proxy=valid(n,s.proxy,95)&&num(u.heartbeat)&&n<=u.heartbeat;
+      const proxy=valid(n,s.proxy,policy.PROXY_TTL)&&num(u.heartbeat)&&n<=u.heartbeat;
       const cap=proxy?v.capture:s.proxy===null?v.capture:'expired';
       const sites=v.sites.map((r,i)=>{
         const path=guarded?r.path:'unknown',known=path!=='unknown';
         const mark=(k,j)=>known&&num(u.sites[i][j])&&n<=u.sites[i][j]?r[k]:'unknown';
-        const wg=mark('wg',0),ts=mark('ts',1),basis=path==='ts'?ts:wg;
-        const status=!routes?'stale':!guarded?'guard':!known?'unverified':wg==='bad'&&ts==='bad'?'both_failed':
-          basis==='bad'?'probe_failed':basis!=='ok'?'stale':path==='ts'?'backup':ts==='bad'?'standby_failed':ts==='unknown'?'standby_unknown':'primary';
-        return {wg,ts,path,status,current:known&&basis==='ok'};
+        return site(path,mark('wg',0),mark('ts',1),routes,guarded);
       });
       const services=v.services.map((r,i)=>({
-        flow:proxy?r.flow:'unknown',target:r.at!==null&&!valid(n,r.at,300)?'expired':r.target,
-        mixed:r.mixed&&num(u.mixed[i])&&n<=u.mixed[i]&&valid(n,r.at,300)
+        flow:proxy?r.flow:'unknown',target:r.at!==null&&!valid(n,r.at,policy.TARGET_TTL)?'expired':r.target,
+        mixed:r.mixed&&num(u.mixed[i])&&n<=u.mixed[i]&&valid(n,r.at,policy.TARGET_TTL)
       }));
-      const aux=!!power&&valid(n,power.sampled,60),auxProxy=aux&&num(power.proxy?.sample_age_s)&&valid(n,power.sampled-power.proxy.sample_age_s,95);
+      const aux=!!power&&valid(n,power.sampled,60),auxProxy=aux&&num(power.proxy?.sample_age_s)&&valid(n,power.sampled-power.proxy.sample_age_s,policy.PROXY_TTL);
       const historyOk=match(current.review,v,n);
       const signature=JSON.stringify([sites,services,access,cap,aux,auxProxy,historyOk,hours,v.at,s.core,current.review?.core]);
       if(signature===drawn)return;
@@ -206,7 +205,7 @@
       services.forEach((r,i)=>{
         const z=el('div',null,'m5-service'),target=v.services[i].at;
         const tag=r.mixed?' · 近期有下行':'';
-        z.append(el('b',targetsByRole[i]),el('span',flow[r.flow]),el('small',targets[r.target]+(valid(n,target,300)?' '+at(target):'')+tag));
+        z.append(el('b',targetsByRole[i]),el('span',flow[r.flow]),el('small',targets[r.target]+(valid(n,target,policy.TARGET_TTL)?' '+at(target):'')+tag));
         $('m5-services').append(z);
       });
       text('m2-note','同一连接的新增下行与目标响应分开显示。认证要求不代表登录成功，Telegram 网页响应不代表消息送达。');
@@ -233,14 +232,14 @@
           const end=stamp+(value+age+1-v.at)*1000;
           if(end>now)next=Math.min(next,end);
         };
-        expire(s.core,25);expire(s.access,25);expire(s.routes,25);expire(s.proxy,95);
+        expire(s.core,policy.ROUTE_TTL);expire(s.access,policy.ROUTE_TTL);expire(s.routes,policy.ROUTE_TTL);expire(s.proxy,policy.PROXY_TTL);
         expire(u.heartbeat);
         for(const limits of u.sites)for(const at of limits)expire(at);
         for(const at of u.mixed)expire(at);
-        for(const x of v.services)expire(x.at,300);
-        expire(r?.at,24);expire(r?.core,25);
+        for(const x of v.services)expire(x.at,policy.TARGET_TTL);
+        expire(r?.at,policy.REVIEW_TTL);expire(r?.core,policy.ROUTE_TTL);
         expire(power?.sampled,60);
-        if(num(power?.sampled)&&num(power?.proxy?.sample_age_s))expire(power.sampled-power.proxy.sample_age_s,95);
+        if(num(power?.sampled)&&num(power?.proxy?.sample_age_s))expire(power.sampled-power.proxy.sample_age_s,policy.PROXY_TTL);
         if(stamp+22000>now)next=Math.min(next,stamp+22000);
         else next=now;
       }

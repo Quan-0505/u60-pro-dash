@@ -3,6 +3,7 @@
 // different surface. Permission descriptions do not grant device capabilities.
 (function(root){
   const browser=typeof module==='undefined';
+  const {policy}=browser?root.U60Protocol:require('../../../core-protocol/browser.js');
   const H=browser?root.U60Health:require('./health');
   const M=browser?root.U60Paths:require('./paths');
   const L=browser?root.U60Log:require('./timeline');
@@ -17,23 +18,23 @@
     return {read,history:desktop&&read,local:op,audit:op,usage:op,probe:op?'confirm':'denied',restrict:op,...locked};
   }
   function build({now,journal,peers,previous,history,stats,manual,role='viewer',at=now?.sample?.at}={}){
-    const sample=now?.schema===4&&int(now.sample?.at)&&int(now.sample?.tick)&&age(now.sample.at,at,30)?now.sample:null;
+    const sample=now?.schema===policy.OBSERVER_SCHEMA&&int(now.sample?.at)&&int(now.sample?.tick)&&age(now.sample.at,at,policy.CORE_TTL)?now.sample:null;
     const log=L.check(journal)&&age(journal.at,at,29)&&age(journal.health.at,at,29)&&
-      (!sample||Math.abs((sample.at-journal.health.at)-(sample.tick-journal.health.tick))<=3)?journal:null;
+      (!sample||Math.abs((sample.at-journal.health.at)-(sample.tick-journal.health.tick))<=policy.MAX_SKEW)?journal:null;
     const health=H.evaluate({sample,proxy:log?.proxy,manual:role==='operator'?manual:null,at});
     const mesh=M.evaluate({sample,peers,previous,history,stats,at});
-    return {schema:5,version:1,at:int(at)?at:null,
-      sampled:{core:sample?.at??null,access:since(sample?.at,sample?.core?.age,25,at),
-        routes:since(sample?.at,sample?.core?.mesh_s,25,at),peer:mesh.peerAt,
+    return {schema:policy.VIEW_SCHEMA,version:policy.VERSION,at:int(at)?at:null,
+      sampled:{core:sample?.at??null,access:since(sample?.at,sample?.core?.age,policy.ROUTE_TTL,at),
+        routes:since(sample?.at,sample?.core?.mesh_s,policy.ROUTE_TTL,at),peer:mesh.peerAt,
         proxy:health.capture.at,journal:log?.at??null,history:age(history?.at,at,120)?history.at:null},
       permissions:permissions('desktop',role),health,mesh};
   }
   function project(model,surface){
-    if(model?.schema!==5||model?.version!==1||!model.permissions?.read)throw Error('unavailable');
+    if(model?.schema!==policy.VIEW_SCHEMA||model?.version!==policy.VERSION||!model.permissions?.read)throw Error('unavailable');
     if(surface==='desktop')return model;
     if(!['screen','web'].includes(surface))throw Error('surface');
     const h=model.health,m=model.mesh;
-    const base={schema:5,version:1,surface,at:model.at,sampled:{...model.sampled},permissions:permissions(surface,'viewer'),
+    const base={schema:policy.VIEW_SCHEMA,version:policy.VERSION,surface,at:model.at,sampled:{...model.sampled},permissions:permissions(surface,'viewer'),
       access:h.access,dns:h.dns,capture:h.capture.code,protected:m.protected,
       sites:m.sites.map(x=>({site:x.site,path:x.path,wg:x.wg,ts:x.ts,current:x.current,status:x.status}))};
     if(surface==='web')base.services=h.services.map(v=>({key:v.key,flow:v.traffic.code,

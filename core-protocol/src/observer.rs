@@ -1,32 +1,10 @@
 //! The exported and persisted types use a closed vocabulary. Input labels,
 //! modem responses, hosts, addresses, and all identities stay out of the output.
+use crate::policy::{M4_MAX_RSRP, M4_MAX_SINR, M4_MIN_RSRP, M4_MIN_RSRQ, M4_MIN_SINR};
 use serde::{Deserialize, Serialize};
+use serde_json::Value as V;
 
-#[derive(Default, Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum Mark {
-    #[default]
-    Unknown,
-    Ok,
-    Bad,
-}
-impl Mark {
-    pub fn from(confirmed: bool) -> Self {
-        if confirmed {
-            Self::Ok
-        } else {
-            Self::Bad
-        }
-    }
-}
-#[derive(Default, Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum Path {
-    #[default]
-    Unknown,
-    Wg,
-    Ts,
-}
+pub use crate::projection::{Mark, Path};
 #[derive(Default, Clone, Copy, Debug, Serialize, PartialEq)]
 pub struct Site {
     pub path: Path,
@@ -215,4 +193,40 @@ pub struct Current {
     pub archive_ok: bool,
     pub started: u64,
     pub observed: u64,
+}
+
+// M4 archives retain their original, narrower measurement range.
+fn finite(v: &V, lo: f32, hi: f32) -> Option<f32> {
+    let x = v
+        .as_f64()
+        .map(|n| n as f32)
+        .or_else(|| v.as_str()?.trim().parse().ok())?;
+    (lo..=hi).contains(&x).then_some(x)
+}
+impl Radio {
+    pub fn read(v: &V, at: u64) -> Option<Self> {
+        [("nr5g", 5), ("lte", 4)]
+            .into_iter()
+            .find_map(|(k, generation)| {
+                let dbm = finite(
+                    &v[format!("{k}_rsrp")],
+                    M4_MIN_RSRP as f32,
+                    M4_MAX_RSRP as f32,
+                )?
+                .round() as i16;
+                let sinr = finite(
+                    &v[format!("{k}_snr")],
+                    M4_MIN_SINR as f32,
+                    M4_MAX_SINR as f32,
+                );
+                let rsrq = finite(&v[format!("{k}_rsrq")], M4_MIN_RSRQ as f32, 0.);
+                Some(Radio {
+                    at,
+                    generation,
+                    dbm,
+                    sinr,
+                    rsrq,
+                })
+            })
+    }
 }

@@ -60,19 +60,29 @@ def host(m9, lab):
         result[name] = count
     run([*PY, 'refactor/tests/retention.py'])
     result['retention'] = 'pass'
+    result['protocol'] = rust('protocol', ['cargo', 'test', *LOCK, '-p', 'core-protocol', '--lib'],
+                              ROOT, 18)
+    runner = executable(['build', *LOCK, '-p', 'core-protocol', '--example', 'contract'],
+                        ROOT, 'contract')
+    output = run(['node', 'core-protocol/tests/parity.cjs', runner])
+    count = re.search(r'PASS (\d+) Rust/browser cases', output)
+    if not count or int(count[1]) < 2107:
+        raise ValueError('Incomplete Rust/browser protocol coverage')
+    result['protocol_cases'] = int(count[1])
+    print(output.strip(), flush=True)
     for label, folder in [('root', ROOT), ('m9', m9)]:
         web = folder / 'u60-web'
         run(['npm', 'ci', '--offline', '--no-audit', '--no-fund'], web)
         run(['npm', 'test'], web)
         run(['npm', 'run', 'build'], web)
         result[label + '_web'] = 'pass'
-        result[label] = rust(label, ['cargo', 'test', *LOCK, '--workspace', '--', '--test-threads=2'],
+        result[label] = rust(label, ['cargo', 'test', *LOCK, '--workspace', '--exclude', 'core-protocol', '--', '--test-threads=2'],
                              folder, 1272 if folder == ROOT else 1320, IGNORED)
     for label, path in [('screen515', SCREEN), ('m9_screen', m9 / 'u60-screen')]:
         result[label] = rust(label, ['cargo', 'test', *LOCK, '--', '--test-threads=1'],
                              path, 95 if label == 'screen515' else 87)
-    for name in ('insight', 'peers', 'watch', 'mirror'):
-        result[name] = rust(name, ['cargo', 'test', *LOCK], m9 / 'observer' / name, 1)
+    for name, count in [('insight', 17), ('peers', 1), ('watch', 1), ('mirror', 10)]:
+        result[name] = rust(name, ['cargo', 'test', *LOCK], m9 / 'observer' / name, count)
     run(['rustc', '--edition', '2021', '--test', 'observer/mesh/decision.rs', '-o', 'mesh-tests'], m9)
     result['mesh'] = rust('mesh', ['./mesh-tests'], m9, 2)
     if sum(result[k] for k in ('insight', 'peers', 'watch', 'mirror', 'mesh')) < 74:
@@ -84,6 +94,9 @@ def host(m9, lab):
     with tempfile.TemporaryDirectory(prefix='u60-legacy-') as tmp:
         fixture = Path(tmp) / 'u60-web'
         shutil.copytree(m9 / 'u60-web', fixture, symlinks=True)
+        (fixture.parent / 'core-protocol').mkdir()
+        for name in ('browser.js', 'browser.d.ts'):
+            shutil.copyfile(m9 / 'core-protocol' / name, fixture.parent / 'core-protocol' / name)
         shutil.copytree(m9 / 'zte-agent/ui', fixture.parent / 'zte-agent/ui')
         browser.legacy_fixture(fixture)
     result['legacy_editor_fixture'] = 'pass'
@@ -143,16 +156,17 @@ def device_flags(env):
     return ['--config', f'target.{TARGET}.rustflags=' + json.dumps(flags, ensure_ascii=False)]
 
 
-def executable(command):
+def executable(command, folder=SCREEN, target='u60-screen'):
     # Never pick a stale binary by glob or timestamp.
     env = os.environ.copy()
-    proc = subprocess.run(['cargo', command[0], *device_flags(env),
+    flags = device_flags(env) if TARGET in command else []
+    proc = subprocess.run(['cargo', command[0], *flags,
                            '--message-format=json-render-diagnostics', *command[1:]],
-                          cwd=SCREEN, env=env, stdout=subprocess.PIPE, check=True, timeout=3600)
+                          cwd=folder, env=env, stdout=subprocess.PIPE, check=True, timeout=3600)
     files = [item['executable'] for item in map(json.loads, proc.stdout.splitlines())
-             if item.get('executable') and item['target']['name'] == 'u60-screen']
+             if item.get('executable') and item['target']['name'] == target]
     if len(files) != 1 or not Path(files[0]).is_file():
-        raise ValueError('Expected exactly one Cargo screen artifact')
+        raise ValueError(f'Expected exactly one Cargo artifact for {target}')
     return Path(files[0])
 
 
@@ -184,10 +198,13 @@ def arm(prefix, out):
     scenes.mkdir()
     run([*qemu, SCREEN / 'native/out/render-check'], scenes, TZ='UTC')
     scenes_count = check_frames(scenes, 'scenes.sha256', '*.rgb', 28)
+    protocol = executable(['test', *LOCK, '--release', '--target', TARGET, '-p', 'core-protocol',
+                           '--lib', '--no-run'], ROOT, 'core_protocol')
+    protocol_count = rust('ARM64 protocol', [*qemu, protocol, '--test-threads=1'], ROOT, 18)
     tests = executable(['test', *DEVICE, '--no-run'])
     count = check_tests(run([*qemu, tests, '--list']))
     result = {'arm64': rust('ARM64', [*qemu, tests, '--test-threads=1'], SCREEN, count),
-              'rgb': scenes_count}
+              'protocol_arm64': protocol_count, 'rgb': scenes_count}
     clock = out / 'clock.o'
     run([prefix + 'gcc', '-std=c11', '-Werror', '-c', KIT / 'clock.c', '-o', clock])
     capture = executable(['rustc', '--tests', *DEVICE, '--', '-C', f'link-arg={clock}',

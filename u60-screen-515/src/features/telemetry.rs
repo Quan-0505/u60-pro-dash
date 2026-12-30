@@ -91,28 +91,28 @@ pub fn charts(id: &str, readings: &Data) -> Vec<Chart> {
                 ),
             ]
         }
-        "traffic" => vec![
-            Chart::new(
-                "download",
-                "traffic",
-                crate::i18n::tr("蜂窝下行速率"),
-                "Mbps",
-                n("traffic", "real_rx_speed")
-                    .filter(|v| *v >= 0.)
-                    .map(|v| v / 125_000.),
-                (0, 1000),
-            ),
-            Chart::new(
-                "upload",
-                "traffic",
-                crate::i18n::tr("蜂窝上行速率"),
-                "Mbps",
-                n("traffic", "real_tx_speed")
-                    .filter(|v| *v >= 0.)
-                    .map(|v| v / 125_000.),
-                (0, 1000),
-            ),
-        ],
+        "traffic" => {
+            use core_protocol::telemetry::{RadioState, Traffic};
+            let [down, up] = Traffic::read(data(readings, "traffic"), RadioState::Available).mbps();
+            vec![
+                Chart::new(
+                    "download",
+                    "traffic",
+                    crate::i18n::tr("蜂窝下行速率"),
+                    "Mbps",
+                    down,
+                    (0, 1000),
+                ),
+                Chart::new(
+                    "upload",
+                    "traffic",
+                    crate::i18n::tr("蜂窝上行速率"),
+                    "Mbps",
+                    up,
+                    (0, 1000),
+                ),
+            ]
+        }
         "signal-live" => [
             ("nr", "nr5g_rsrp", "5G NR · RSRP"),
             ("lte", "lte_rsrp", "4G LTE · RSRP"),
@@ -124,7 +124,12 @@ pub fn charts(id: &str, readings: &Data) -> Vec<Chart> {
                 "signal",
                 label,
                 "dBm",
-                super::status::signal_metric(data(readings, "signal"), key, -160., -20.),
+                super::status::signal_metric(
+                    data(readings, "signal"),
+                    key,
+                    core_protocol::policy::MIN_RSRP,
+                    core_protocol::policy::MAX_RSRP,
+                ),
                 (-140_000, -40_000),
             )
         })

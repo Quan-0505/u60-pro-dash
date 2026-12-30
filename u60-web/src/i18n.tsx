@@ -9,6 +9,8 @@ export const languages = {
 };
 export type Locale = keyof typeof languages;
 const messages: Record<string, string[]> = {
+  "On battery": ["电池供电", "電池供電", "バッテリー駆動", "배터리 사용 중"],
+  "Plugged in": ["外接电源", "外接電源", "外部電源", "외부 전원"],
   Overview: ["概览", "概覽", "概要", "개요"],
   Connections: ["连接", "連線", "接続", "연결"],
   "Connected devices": ["连接设备", "連線裝置", "接続端末", "연결된 기기"],

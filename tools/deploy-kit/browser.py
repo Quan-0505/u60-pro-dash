@@ -52,6 +52,8 @@ def browser(web, production=True, dashboard=False):
         for name in ['dist', 'tests', 'node_modules/playwright', 'node_modules/playwright-core']:
             shutil.copytree(web / name, app / name)
         if production:
+            (stage / 'core-protocol').mkdir()
+            shutil.copyfile(ROOT / 'core-protocol/browser.js', stage / 'core-protocol/browser.js')
             for part in ['console', 'portal']:
                 shutil.copytree(ROOT / 'refactor' / part, stage / 'refactor' / part,
                                 ignore=shutil.ignore_patterns('node_modules', '.git', '*.private.*'))
@@ -72,7 +74,7 @@ def browser(web, production=True, dashboard=False):
             env['U60_TEST_LEGACY_EDITOR'] = '1'
         if command:
             stage.chmod(0o711)
-            for tree in [app, stage / 'refactor', stage / 'zte-agent',
+            for tree in [app, stage / 'core-protocol', stage / 'refactor', stage / 'zte-agent',
                          stage / 'u60-screen', stage / 'u60-screen-515']:
                 for f in tree.rglob('*'):
                     f.chmod(0o755 if f.is_dir() else 0o644)

@@ -145,16 +145,7 @@ impl Chrome {
             self.history.pause(now);
             return;
         }
-        let pair = snapshot
-            .get("traffic")
-            .filter(|_| {
-                !snapshot.values.contains_key("operating")
-                    || snapshot
-                        .get("operating")
-                        .is_some_and(|v| v["airplane"]["enabled"] == false)
-            })
-            .map(|v| [rate(&v["real_rx_speed"]), rate(&v["real_tx_speed"])])
-            .unwrap_or([None; 2]);
+        let pair = snapshot.traffic().mbps();
         if self.history.record(now, pair) {
             let (paths, samples) = self.history.paths();
             ui.set_lock_download_path(paths[0].clone().into());
@@ -162,11 +153,6 @@ impl Chrome {
             ui.set_lock_samples(samples as i32);
         }
     }
-}
-fn rate(value: &Value) -> Option<f64> {
-    crate::agent::model::number(value)
-        .filter(|v| *v >= 0. && *v <= 1e12)
-        .map(|v| v / 125_000.)
 }
 fn date_label(month: usize, day: i32, weekday: usize, locale: Locale) -> String {
     if !(1..=12).contains(&month) || !(1..=31).contains(&day) || weekday > 6 {

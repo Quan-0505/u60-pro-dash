@@ -1,12 +1,9 @@
 use super::Snapshot;
 use serde_json::Value;
 
-pub fn number(value: &Value) -> Option<f64> {
-    value
-        .as_f64()
-        .or_else(|| value.as_str()?.trim().parse().ok())
-        .filter(|v| v.is_finite())
-}
+pub use core_protocol::telemetry::{Power, number};
+use core_protocol::telemetry::{RadioState, no_service};
+
 pub fn text(value: &Value) -> String {
     match value {
         Value::String(s) if !s.is_empty() => s.clone(),
@@ -30,76 +27,17 @@ pub fn bytes(value: f64) -> String {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Power {
-    Unknown,
-    Battery,
-    Charging,
-    External,
-    Bypass,
-    Full,
-}
-impl Power {
-    pub fn read(battery: &Value, charger: &Value) -> Self {
-        let flag = |value: &Value| match value {
-            Value::Bool(v) => Some(*v),
-            Value::Number(v) if v.as_u64() == Some(1) => Some(true),
-            Value::Number(v) if v.as_u64() == Some(0) => Some(false),
-            Value::String(v) => match v.as_str() {
-                "1" | "true" | "enable" => Some(true),
-                "0" | "false" | "disable" => Some(false),
-                _ => None,
-            },
-            _ => None,
-        };
-        let connected = flag(&charger["charger_connect"]);
-        let bypass = flag(&charger["direct_power_supply_mode"]) == Some(true);
-        let status = battery["status"].as_str().unwrap_or("");
-        if connected == Some(false) || flag(&charger["otg_powerbank_state"]) == Some(true) {
-            return Self::Battery;
-        }
-        if connected == Some(true) {
-            // In bypass mode sysfs can still report Discharging or Charging.
-            if bypass {
-                return Self::Bypass;
-            }
-            if status == "Full" {
-                return Self::Full;
-            }
-            return match number(&charger["charge_status"]) {
-                Some(1.) => Self::Charging,
-                Some(_) => Self::External,
-                None if status == "Charging" => Self::Charging,
-                None => Self::External,
-            };
-        }
-        // A missing charger sample cannot turn a configured bypass mode into
-        // proof of external power. Fall back only to explicit battery states.
-        match status {
-            "Charging" | "Full" if bypass => Self::Bypass,
-            "Charging" => Self::Charging,
-            "Full" => Self::Full,
-            "Discharging" => Self::Battery,
-            _ => Self::Unknown,
-        }
-    }
-    pub fn external(self) -> bool {
-        matches!(
-            self,
-            Self::Charging | Self::External | Self::Bypass | Self::Full
-        )
-    }
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Unknown => crate::i18n::tr("电源状态未知"),
-            Self::Battery => crate::i18n::tr("电池供电"),
-            Self::Charging => crate::i18n::tr("充电中"),
-            Self::External => crate::i18n::tr("外接电源"),
-            Self::Bypass => crate::i18n::tr("直供电模式"),
-            Self::Full => crate::i18n::tr("已充满"),
-        }
+pub fn power_label(power: Power) -> &'static str {
+    match power {
+        Power::Unknown => crate::i18n::tr("电源状态未知"),
+        Power::Battery => crate::i18n::tr("电池供电"),
+        Power::Charging => crate::i18n::tr("充电中"),
+        Power::External => crate::i18n::tr("外接电源"),
+        Power::Bypass => crate::i18n::tr("直供电模式"),
+        Power::Full => crate::i18n::tr("已充满"),
     }
 }
+
 pub struct Dashboard {
     pub battery: String,
     pub battery_level: i32,
@@ -120,43 +58,18 @@ pub struct Dashboard {
 }
 impl Dashboard {
     pub fn read(state: &Snapshot) -> Self {
-        let null = Value::Null;
-        let radio = state
-            .get("operating")
-            .and_then(|v| v["airplane"]["enabled"].as_bool());
-        let unavailable = state.values.contains_key("operating") && radio != Some(false);
+        let snapshot = state.telemetry();
+        let unavailable = snapshot.device.radio_state != RadioState::Available;
+        let airplane = snapshot.device.radio_state == RadioState::Airplane;
         let signal = if unavailable {
-            &null
+            &Value::Null
         } else {
-            state.get("signal").unwrap_or(&null)
+            state.get("signal").unwrap_or(&Value::Null)
         };
-        let traffic = state.get("traffic").unwrap_or(&null);
-        let battery = state.get("battery").unwrap_or(&null);
-        let charger = state.get("charger").unwrap_or(&null);
-        let rsrp = |key: &str| number(&signal[key]).filter(|n| (-160.0..=-20.0).contains(n));
-        let nr = rsrp("nr5g_rsrp");
-        let lte = rsrp("lte_rsrp");
         let mode = signal["network_type"].as_str().unwrap_or("");
-        let no_service = matches!(
-            mode,
-            "NO_SERVICE" | "OFFLINE" | "DISCONNECTED" | "SEARCH" | "SEARCHING"
-        );
-        let measured = if no_service { None } else { nr.or(lte) };
-        let signal_level = if no_service {
-            0
-        } else {
-            measured.map_or(-1, |v| {
-                if v >= -80. {
-                    4
-                } else if v >= -95. {
-                    3
-                } else if v >= -110. {
-                    2
-                } else {
-                    1
-                }
-            })
-        };
+        let no_service = no_service(mode);
+        let measured = snapshot.radio.rsrp_dbm;
+        let signal_level = snapshot.radio.bars.map(i32::from).unwrap_or(-1);
         let network = match mode {
             "SA" | "NR5G-SA" | "5G_SA" => "5G SA",
             "ENDC" | "LTE-NSA" | "NSA" => "5G NSA",
@@ -180,23 +93,16 @@ impl Dashboard {
         } else {
             "—"
         };
-        let band = if nr.is_some() {
-            text(&signal["nr5g_action_band"])
-        } else {
-            text(&signal["wan_active_band"])
-        };
+        let band = text(&signal[snapshot.radio.band_key()]);
         let radio = if band == "—" {
             network.clone()
         } else {
             format!("{network} · {band}")
         };
-        let rate = |key: &str| {
-            if unavailable {
-                return "—".to_string();
-            }
-            number(&traffic[key])
-                .filter(|v| *v >= 0.)
-                .map(|v| format!("{:.1}", v * 8. / 1e6))
+        let [download, upload] = snapshot.traffic.mbps();
+        let rate = |value: Option<f64>| {
+            value
+                .map(|v| format!("{v:.1}"))
                 .unwrap_or("—".into())
         };
         // serving cell band/bandwidth, QoS class and granted rate, straight from the signal snapshot
@@ -228,18 +134,14 @@ impl Dashboard {
             }
             parts.join(" | ")
         };
-        let capacity = number(&battery["capacity"]).filter(|v| (0.0..=100.0).contains(v));
+        let capacity = snapshot.battery_percent;
         Self {
             cell_info,
             battery: capacity.map(|v| format!("{v:.0}%")).unwrap_or("—".into()),
             battery_level: capacity.map_or(-1, |v| v.round() as i32),
-            power: Power::read(battery, charger),
+            power: snapshot.power,
             network_badge: network_badge.into(),
-            carrier: if unavailable
-                && state
-                    .get("operating")
-                    .is_some_and(|v| v["airplane"]["enabled"] == true)
-            {
+            carrier: if airplane {
                 crate::i18n::tr("飞行模式").into()
             } else if no_service {
                 crate::i18n::tr("无服务").into()
@@ -256,10 +158,7 @@ impl Dashboard {
             online: measured.is_some(),
             rsrp: measured.map(|v| format!("{v:.0}")).unwrap_or("—".into()),
             network: if unavailable {
-                if state
-                    .get("operating")
-                    .is_some_and(|v| v["airplane"]["enabled"] == true)
-                {
+                if airplane {
                     crate::i18n::tr("飞行模式")
                 } else {
                     crate::i18n::tr("状态未知")
@@ -269,10 +168,11 @@ impl Dashboard {
                 network
             },
             radio,
-            download: rate("real_rx_speed"),
-            upload: rate("real_tx_speed"),
-            total: number(&traffic["real_rx_bytes"])
-                .zip(number(&traffic["real_tx_bytes"]))
+            download: rate(download),
+            upload: rate(upload),
+            total: snapshot.traffic
+                .rx_bytes
+                .zip(snapshot.traffic.tx_bytes)
                 .map(|(rx, tx)| bytes(rx + tx))
                 .unwrap_or("—".into()),
         }

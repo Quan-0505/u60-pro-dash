@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline Phase 1 gate. Never deploys or publishes."""
+"""Offline dashboard gates. Never deploys or publishes."""
 import argparse
 import os
 import re
@@ -14,13 +14,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / 'tools/deploy-kit'))
 import checks
 import package
 import pipeline
+import protocol
 from checks import KIT, PY, ROOT, SCREEN
 
 
 def arguments():
     cli = argparse.ArgumentParser(description=__doc__)
     sub = cli.add_subparsers(dest='command', required=True)
-    sub.add_parser('generate', help='regenerate the frame ABI and 5.15 locales')
+    sub.add_parser('generate', help='regenerate the frame ABI, browser limits and 5.15 locales')
     sub.add_parser('check', help='static contracts, publish guard, M9 replay and unit tests')
     verify = sub.add_parser('verify', help='verify a local archive pair against a trusted digest')
     verify.add_argument('folder', type=Path)
@@ -28,7 +29,7 @@ def arguments():
     for name in ('build', 'test', 'visual', 'gate', 'release'):
         args = sub.add_parser(name)
         if name == 'gate':
-            args.add_argument('phase', choices=('p1',))
+            args.add_argument('phase', choices=('p1', 'p2'))
         if name != 'test':
             args.add_argument('--sdk', type=Path)
         if name in ('test', 'gate', 'release'):
@@ -93,6 +94,7 @@ def main():
         subprocess.run([*PY, 'schema.py'], cwd=SCREEN, check=True)
         subprocess.run(['node', 'scripts/export-catalog.cjs'], cwd=SCREEN, check=True)
         checks.i18n.check(write=True)
+        protocol.check(write=True)
         return
     if os.name == 'posix':
         os.umask(0o022)
@@ -103,6 +105,8 @@ def main():
         os.environ.pop(key, None)
     os.environ.update(CARGO_NET_OFFLINE='true', npm_config_offline='true')
     checks.check()
+    protocol.check()
+    subprocess.run(['node', 'core-protocol/tests/parity.cjs'], cwd=ROOT, check=True)
     suites = {'contracts': tests('test_contracts.py')}
     with tempfile.TemporaryDirectory(prefix='u60-check-') as tmp:
         m9 = Path(tmp).resolve() / 'm9'
@@ -121,6 +125,8 @@ def main():
         digest = fingerprint()
         report = dict(command=cmd, device='not-run', archive='not-requested', source_sha256=digest,
                       lab=getattr(args, 'lab', False), tests=suites, baseline=checks.baseline()['commit'])
+        if cmd == 'gate':
+            report['phase'] = args.phase
         if cmd in ('test', 'gate', 'release'):
             report['host'] = pipeline.host(m9, args.lab)
         if cmd != 'test':

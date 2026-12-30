@@ -188,7 +188,7 @@ fn history() -> io::Result<()> {
         }
     }
     emit(&Replay {
-        schema: 4,
+        schema: core_protocol::policy::OBSERVER_SCHEMA,
         at,
         retention_s: KEEP,
         invalid,
@@ -314,7 +314,7 @@ fn observe() -> io::Result<()> {
             archive_ok = false
         }
         let cur = Current {
-            schema: 4,
+            schema: core_protocol::policy::OBSERVER_SCHEMA,
             sample: s,
             issues,
             archive_ok,

@@ -2,6 +2,8 @@
 // M3.1 observes existing decisions. No path writer, DNS request or active test.
 (function(root){
   const P=typeof module==='undefined'?root.U60Peers:require('./peers');
+  const protocol=typeof module==='undefined'?root.U60Protocol:require('../../../core-protocol/browser.js');
+  const {ROUTE_TTL,ACTIVE_TS_TTL,STANDBY_TS_TTL,GUARDS,PEER_TTL,MAX_SKEW,OBSERVER_SCHEMA}=protocol.policy;
   const int=x=>Number.isSafeInteger(x)&&x>=0;
   const valid=(n,max)=>int(n)&&n<=max;
   const path=x=>x==='wg'||x==='ts';
@@ -25,7 +27,7 @@
     const rows=()=>indexes.map(()=>({count:0,segments:0,samples:0,last:null,partial:false,from:null,to:null}));
     const z=rows(),prev=[null,null,null];
     const unknown=()=>rows().map(x=>({...x,count:null,partial:true}));
-    if(h?.schema!==4||!int(h.at)||!Array.isArray(h.minutes)||h.minutes.length===0||
+    if(h?.schema!==OBSERVER_SCHEMA||!int(h.at)||!Array.isArray(h.minutes)||h.minutes.length===0||
        h.minutes.length>2881||!int(h.invalid))return unknown();
     let end=0;
     for(const m of h.minutes){
@@ -56,26 +58,22 @@
       for(let i=0;i<3;i++)if(prev[i])z[i].to=m.end;
       end=m.end;
     }
-    return z.map(x=>({...x,count:x.samples?x.count:null,partial:x.partial||h.invalid!==0||h.at-end>25}));
+    return z.map(x=>({...x,count:x.samples?x.count:null,partial:x.partial||h.invalid!==0||h.at-end>ROUTE_TTL}));
   }
   function evaluate({sample,peers,previous,history,stats,at=sample?.at}={}){
     const c=sample?.core||{},extra=at-sample?.at;
-    const mesh=int(at)&&int(sample?.at)&&valid(extra,25)&&valid(c.mesh_s,25-extra);
-    const protectedPaths=mesh&&c.layout==='ok'&&c.guards===9;
+    const mesh=int(at)&&int(sample?.at)&&valid(extra,ROUTE_TTL)&&valid(c.mesh_s,ROUTE_TTL-extra);
+    const protectedPaths=mesh&&c.layout==='ok'&&c.guards===GUARDS;
     const aligned=P.check(peers)&&int(peers.now.s.tick)&&int(sample?.tick)&&
-      Math.abs((sample.at-peers.now.s.at)-(sample.tick-peers.now.s.tick))<=3&&valid(at-peers.now.s.at,21);
+      Math.abs((sample.at-peers.now.s.at)-(sample.tick-peers.now.s.tick))<=MAX_SKEW&&valid(at-peers.now.s.at,PEER_TTL);
     const diffs=delta(previous,aligned?peers:null),observations=stats||changes(history);
     const sites=indexes.map((i,j)=>{
       const f=c.sites?.length===3?c.sites[j]:null;
       const confirmed=protectedPaths&&f?.verified==='ok'&&path(f.path);
       const actual=confirmed?f.path:'unknown';
       const mark=(key,max)=>confirmed&&valid(f[key+'_s'],max-extra)&&['ok','bad'].includes(f[key])?f[key]:'unknown';
-      const wg=mark('wg',25),ts=mark('ts',actual==='ts'?35:300);
-      const bearing=actual==='ts'?ts:wg;
-      const current=confirmed&&bearing==='ok';
-      const status=!mesh?'stale':!protectedPaths?'guard':!confirmed?'unverified':
-        wg==='bad'&&ts==='bad'?'both_failed':bearing==='bad'?'probe_failed':
-        !current?'stale':actual==='ts'?'backup':ts==='bad'?'standby_failed':ts==='unknown'?'standby_unknown':'primary';
+      const wg=mark('wg',ROUTE_TTL),ts=mark('ts',actual==='ts'?ACTIVE_TS_TTL:STANDBY_TS_TTL);
+      const {current,status}=protocol.site(actual,wg,ts,mesh,protectedPaths);
       const handshake=aligned?peers.now.view[i].age:null;
       const fallbackAge=confirmed&&int(f.handshake_s)?f.handshake_s+extra:null;
       return {site:j+3,path:actual,verified:confirmed,wg,ts,status,current,
@@ -91,7 +89,7 @@
   // Require a real left and right bracket and all retained edges in between.
   // An unchanged edge persists until the last observed sample of its minute.
   function context(history,from,to){
-    if(!int(from)||!int(to)||to<from||history?.schema!==4||history.invalid!==0||!Array.isArray(history.minutes))return 'unknown';
+    if(!int(from)||!int(to)||to<from||history?.schema!==OBSERVER_SCHEMA||history.invalid!==0||!Array.isArray(history.minutes))return 'unknown';
     const rows=history.minutes;
     const i=rows.findLastIndex(x=>x.t<=from),j=rows.findIndex(x=>x.end>=to);
     if(i<0||j<i||from-rows[i].end>20||rows[j].t-to>20)return 'unknown';

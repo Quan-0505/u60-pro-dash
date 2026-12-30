@@ -28,7 +28,8 @@ const markup=read('portal/overview.html');
 const style=read('portal/overview.css')+'\n'+read('console/ui/compare.css');
 const js=read('portal/overview.js'),marker='    /* @u60-compare */\n';
 assert.equal(js.split(marker).length,2);
-const script=js.replace(marker,()=>read('console/ui/compare.js'));
+const script=js.replace(marker,()=>read('console/ui/compare.js'))
+  .replace('    /* @u60-protocol */\n',()=>read('../core-protocol/browser.js'));
 const exe=[
   '/usr/bin/chromium','/usr/bin/google-chrome',
   'C:/Program Files/Google/Chrome/Application/chrome.exe',

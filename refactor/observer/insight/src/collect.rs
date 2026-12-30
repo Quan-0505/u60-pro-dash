@@ -25,28 +25,8 @@ const MESH: &str = "/tmp/u60-m2/mesh.json";
 fn hash(data: &[u8]) -> String {
     format!("{:x}", Sha256::digest(data))
 }
-fn finite(v: &V, lo: f32, hi: f32) -> Option<f32> {
-    let x = v
-        .as_f64()
-        .map(|n| n as f32)
-        .or_else(|| v.as_str()?.trim().parse().ok())?;
-    (lo..=hi).contains(&x).then_some(x)
-}
 pub fn radio(v: &V, at: u64) -> Option<Radio> {
-    [("nr5g", 5), ("lte", 4)]
-        .into_iter()
-        .find_map(|(k, generation)| {
-            let dbm = finite(&v[format!("{k}_rsrp")], -155., -30.)?.round() as i16;
-            let sinr = finite(&v[format!("{k}_snr")], -35., 55.);
-            let rsrq = finite(&v[format!("{k}_rsrq")], -40., 0.);
-            Some(Radio {
-                at,
-                generation,
-                dbm,
-                sinr,
-                rsrq,
-            })
-        })
+    Radio::read(v, at)
 }
 // Subprocess output is limited in both bytes and time. Do not inherit any
 // credentials, terminal or management file descriptors from a shell.
@@ -488,7 +468,7 @@ fn compare(prev: Option<&Count>, b: &Count) -> Flow {
     f.elapsed = b
         .tick
         .checked_sub(a.tick)
-        .filter(|dt| (1..=20).contains(dt));
+        .filter(|dt| (1..=core_protocol::policy::FLOW_SECONDS).contains(dt));
     if f.elapsed.is_none() {
         f.reset = true;
         return f;
@@ -560,6 +540,44 @@ mod tests {
             7
         );
         assert_eq!(net(" dummy: 1 1", "dummy"), None);
+    }
+    #[test]
+    fn intervals_enter_history_as_bytes_per_second() {
+        let start = Count { tick: 10, dev: [Some(Delta::default()); 6], ..Count::default() };
+        let end = Count {
+            tick: 14,
+            dev: [Some(Delta { down: 1200, up: 240, ..Delta::default() }); 6],
+            ..Count::default()
+        };
+        let flow = compare(Some(&start), &end);
+        assert_eq!(flow.wan.unwrap().down, 1200);
+        let mut segment = crate::history::Segment::new(600);
+        assert!(segment.push(&Sample { at: 600, flow, ..Sample::default() }, &[]));
+        let minute = &segment.minutes[0];
+        assert_eq!((minute.down, minute.up), (Some(300), Some(60)));
+    }
+    #[test]
+    fn broken_interval_is_not_zero_throughput() {
+        let start = Count { tick: 10, ..Count::default() };
+        for tick in [9, 10, 31] {
+            let end = Count { tick, ..Count::default() };
+            let flow = compare(Some(&start), &end);
+            assert!(flow.reset && flow.elapsed.is_none());
+            let mut segment = crate::history::Segment::new(600);
+            assert!(segment.push(&Sample { at: 600, flow, ..Sample::default() }, &[]));
+            assert_eq!(segment.minutes[0].down, None);
+        }
+    }
+    #[test]
+    fn radio_history_uses_the_weakest_reading_without_identifiers() {
+        let mut segment = crate::history::Segment::new(600);
+        for (at, dbm) in [(600, -91), (610, -110), (620, -80)] {
+            let data = serde_json::json!({"nr5g_rsrp":dbm,"network_provider":"private-marker"});
+            let s = Sample { at, radio: radio(&data, at), ..Sample::default() };
+            assert!(segment.push(&s, &[]));
+        }
+        assert_eq!(segment.minutes[0].dbm, Some(-110));
+        assert!(!serde_json::to_string(&segment).unwrap().contains("private-marker"));
     }
     #[test]
     fn declining_counters_are_unknown() {

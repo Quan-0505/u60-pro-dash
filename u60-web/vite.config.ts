@@ -8,6 +8,7 @@ export default defineConfig({
       enforce: "pre",
       transform(code, id) {
         if (
+          id.endsWith("/core-protocol/browser.js") ||
           /\/zte-agent\/ui\/(cellular|clients-model|battery-model|routing-model|data-usage-model|dns-model|wireguard-model|actions|advanced)\.js$/.test(
             id,
           )

@@ -50,6 +50,7 @@ def portal(out):
 
     js = insert(asset("portal/overview.js"), b"    /* @u60-compare */\n",
                 asset("console/ui/compare.js"))
+    js = insert(js, b"    /* @u60-protocol */\n", read(out / "core-protocol/browser.js"))
     css = asset("portal/overview.css") + b"\n" + asset("console/ui/compare.css")
     for name, marker, content in (
         ("dashboard.js", b"  /* @u60-overview */\n", js + b"\n\n"),
@@ -89,7 +90,14 @@ def assemble(out, lab):
         write(out / path.relative_to(HERE / "overlay"), read(path))
     for path in sources(HERE / "observer"):
         if path.suffix in {".rs", ".toml", ".lock"}:
-            write(out / path.relative_to(HERE), read(path))
+            rel = path.relative_to(HERE)
+            data = read(path)
+            if rel.as_posix() in ("observer/insight/Cargo.toml", "observer/mirror/Cargo.toml"):
+                # The standalone observer tree is one directory closer to the workspace.
+                if data.count(b'"../../../core-protocol"') != 1:
+                    raise ValueError(f"Unexpected protocol dependency in {rel}")
+                data = data.replace(b'"../../../core-protocol"', b'"../../core-protocol"')
+            write(out / rel, data)
     for folder, model in (("u60-screen", "view.rs"), ("zte-agent", "m5_view.rs")):
         src = out / folder / "src"
         write(src / model, read(out / "observer/view.rs"))

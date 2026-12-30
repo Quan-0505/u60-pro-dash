@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
+core-protocol = { path = "../../../core-protocol" }
 sha2 = "=0.10.9"
 libc = "=0.2.182"
 serde = { version = "=1.0.228", features = ["derive"] }

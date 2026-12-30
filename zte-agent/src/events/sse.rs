@@ -10,6 +10,7 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::http::header::{HeaderValue, CACHE_CONTROL, CONTENT_TYPE};
 use axum::response::Response;
+use core_protocol::{policy::VERSION, telemetry::TopicEvent};
 use futures_util::Stream;
 
 use super::hub::{SlotView, TopicAge};
@@ -19,9 +20,6 @@ use crate::boottime::BootInstant;
 
 /// One encoded frame, including the blank line that ends it.
 pub type Frame = String;
-
-/// Wire format version in `hello`.
-const VERSION: u32 = 1;
 
 /// `200 text/event-stream` (`Cache-Control: no-cache`) streaming `frames`;
 /// each frame goes out as soon as it is produced.
@@ -67,12 +65,13 @@ pub fn hello(agent_instance: u64, topics: TopicSet, cadence: &[(Topic, Duration)
 /// GET route's `data`, serialised straight from the shared value.
 pub fn json_event(t: Topic, s: &SlotView, now: BootInstant) -> Frame {
     let age = now.saturating_duration_since(s.at).as_millis() as u64;
-    let mut d = format!(r#"{{"seq":{},"age_ms":{age},"error":"#, s.version).into_bytes();
-    let _ = serde_json::to_writer(&mut d, &s.error.as_deref());
-    d.extend_from_slice(br#","data":"#);
-    let _ = serde_json::to_writer(&mut d, &s.value.as_deref());
-    d.push(b'}');
-    frame(t.name(), &String::from_utf8(d).unwrap_or_default())
+    let event = TopicEvent {
+        seq: s.version,
+        age_ms: age,
+        error: s.error.as_deref(),
+        data: s.value.as_deref(),
+    };
+    frame(t.name(), &serde_json::to_string(&event).expect("serializable event data"))
 }
 
 /// `: keep-alive` (a comment; clients ignore it).

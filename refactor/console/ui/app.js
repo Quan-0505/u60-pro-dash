@@ -338,7 +338,9 @@
     if(node._u8!==html){node.innerHTML=html;node._u8=html;}
   }
   function renderLive(light=false){
-    const s=latest.sample,f=s.flow,o=s.owner,r=s.radio;
+    const s=latest.sample,f=s.flow,o=s.owner;
+    const {radio}=window.U60Protocol.observer(s);
+    const r=radio.rsrp_dbm===null?null:radio;
     const state=projection(),{health,mesh}=state;
     const {online,ts}=mesh;
     const wg=mesh.sites.filter(v=>v.path==='wg'&&v.current).length;
@@ -354,7 +356,7 @@
     sameClass('fresh','badge '+(stale||attention?'warn':'good'));
     sameText('fresh',stale?'读数已过期':attention?'需要关注':'已连接');
     sameHTML('stats',[
-      stat(0,'蜂窝网络',r?r.generation+'G':'—',r?fmt(r.dbm)+' dBm':'无信号读数',r?'SINR '+fmt(r.sinr,1)+' · RSRQ '+fmt(r.rsrq,1)+' dB':'等待有效测量'),
+      stat(0,'蜂窝网络',r?r.generation+'G':'—',r?fmt(r.rsrp_dbm)+' dBm':'无信号读数',r?'SINR '+fmt(r.sinr_db,1)+' · RSRQ '+fmt(r.rsrq_db,1)+' dB':'等待有效测量'),
       stat(1,'站点探测',online+' / 3','通过','WG 通过 '+mesh.wg+' · TS 通过 '+ts),
       stat(2,'代理采集与监听',prox?'正常':'待核实','',health.capture.label+' · '+(health.listener==='ok'?'已监听':'监听待查')),
       stat(3,'文件归属',owner?'一致':'待核实','',o.checked+' 项配置 · '+(o.single==='ok'?'采样锁有效':'采样锁待确认'))

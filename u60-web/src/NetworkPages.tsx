@@ -26,7 +26,6 @@ import {
   Field,
   Modal,
   Note,
-  number,
   Panel,
   PanelTitle,
   QR,
@@ -62,30 +61,44 @@ export function useClients() {
     complete: detail.data?.inventory_complete === true,
   };
 }
-function rate(data: ObjectData | null | undefined, direction: string) {
-  const value = number(
-    data?.["real_" + direction + "_speed"] ?? data?.[direction + "_speed"],
-  );
+function rate(value: number | null) {
   return value === null ? "—" : ((value * 8) / 1e6).toFixed(1);
 }
 export function Overview({ openControls }: { openControls: () => void }) {
   const operating = useOperating();
-  const airplane = operating.available
-    ? operating.data?.airplane?.enabled
-    : null;
-  const radioUnavailable = airplane !== false;
-  const live = useLive(),
-    signal = useReading("signal"),
-    traffic = useReading("traffic"),
-    health = useReading("health"),
-    battery = useReading("battery"),
-    charger = useReading("charger"),
-    wan = useReading("wan");
+  const live = useLive();
+  const read = (topic: string) =>
+    live.state === "live"
+      ? U60Protocol.freshData(topic, live.readings[topic])
+      : null;
+  const signal = read("signal");
+  const snapshot = U60Protocol.snapshot({
+    operating:
+      operating.available && (!live.readings.operating || read("operating"))
+        ? operating.data
+        : null,
+    signal,
+    traffic: read("traffic"),
+    health: read("health"),
+    battery: read("battery"),
+    charger: read("charger"),
+  });
+  const radioUnavailable = snapshot.device.radio_state !== "available";
+  const airplane = snapshot.device.radio_state === "airplane";
+  const power = {
+    unknown: "Not reported",
+    battery: "On battery",
+    charging: "Charging",
+    external: "Plugged in",
+    bypass: "Direct power",
+    full: "Fully charged",
+  }[snapshot.power];
+  const history = live.history.map((d) => U60Protocol.traffic(d));
+  const wan = useReading("wan");
   const device = useResource("/api/device"),
     usage = useResource("/api/data-usage"),
     clients = useClients();
-  const model = cellular.parse(signal?.data || {});
-  const data = !radioUnavailable && !traffic?.error ? traffic?.data : null;
+  const model = cellular.parse(radioUnavailable ? {} : signal ?? {});
   const budget = usageModel.parse(usage.data || {});
   return (
     <>
@@ -100,8 +113,10 @@ export function Overview({ openControls }: { openControls: () => void }) {
         <div className="connection-topology">
           <div>
             <Globe size={25} />
-            <b>{carrier(signal?.data?.network_provider)}</b>
-            <Status on={!radioUnavailable && model.hasSignal && !signal?.error}>
+            <b>{carrier(radioUnavailable ? undefined : signal?.network_provider)}</b>
+            <Status
+              on={!radioUnavailable && model.hasSignal && snapshot.radio.bars !== 0}
+            >
               {airplane === true
                 ? t("Airplane mode")
                 : radioUnavailable
@@ -137,14 +152,14 @@ export function Overview({ openControls }: { openControls: () => void }) {
                 <ArrowDown size={15} />
                 {t("Download")} / Mbps
               </span>
-              <strong>{rate(data, "rx")}</strong>
+              <strong>{rate(snapshot.traffic.rx_bytes_per_second)}</strong>
             </div>
             <div>
               <span>
                 <ArrowUp size={15} />
                 {t("Upload")} / Mbps
               </span>
-              <strong>{rate(data, "tx")}</strong>
+              <strong>{rate(snapshot.traffic.tx_bytes_per_second)}</strong>
             </div>
           </div>
           <Chart
@@ -152,16 +167,12 @@ export function Overview({ openControls }: { openControls: () => void }) {
               {
                 name: "Download",
                 color: "var(--accent)",
-                values: live.history.map((d) =>
-                  number(d.real_rx_speed ?? d.rx_speed),
-                ),
+                values: history.map((d) => d.rx_bytes_per_second),
               },
               {
                 name: "Upload",
                 color: "var(--upload)",
-                values: live.history.map((d) =>
-                  number(d.real_tx_speed ?? d.tx_speed),
-                ),
+                values: history.map((d) => d.tx_bytes_per_second),
               },
             ]}
           />
@@ -198,34 +209,22 @@ export function Overview({ openControls }: { openControls: () => void }) {
               items={[
                 [
                   "Battery",
-                  battery?.data?.capacity !== undefined
-                    ? `${battery.data.capacity}%`
+                  snapshot.battery_percent !== null
+                    ? `${snapshot.battery_percent}%`
                     : "—",
                 ],
                 [
                   "CPU",
-                  health?.data?.cpu?.overall !== undefined
-                    ? `${Number(health.data.cpu.overall).toFixed(0)}%`
+                  snapshot.device.cpu_percent !== null
+                    ? `${snapshot.device.cpu_percent.toFixed(0)}%`
                     : "—",
                 ],
               ]}
             />
             <Status
-              on={[1, "1", true].includes(charger?.data?.charger_connect)}
+              on={snapshot.power !== "unknown" && snapshot.power !== "battery"}
             >
-              {t(
-                ["enable", "1", 1, true].includes(
-                  charger?.data?.direct_power_supply_mode,
-                )
-                  ? "Direct power"
-                  : battery?.data?.status === "Charging"
-                    ? "Charging"
-                    : charger?.data?.charger_connect === undefined
-                      ? "Not reported"
-                      : [1, "1", true].includes(charger.data.charger_connect)
-                        ? "External power"
-                        : "Battery power",
-              )}
+              {t(power)}
             </Status>
           </Panel>
         </div>
@@ -238,28 +237,24 @@ export function Overview({ openControls }: { openControls: () => void }) {
             items={[
               [
                 "Network",
-                airplane === true
+                airplane
                   ? t("Airplane mode")
-                  : airplane === false
-                    ? model.mode
-                    : t("Unknown"),
+                  : radioUnavailable
+                    ? t("Unknown")
+                    : model.mode,
               ],
               ["Band", model.primary?.band],
               [
                 "RSRP",
-                model.primary?.rsrp === null
-                  ? null
-                  : model.primary?.rsrp !== undefined
-                    ? `${model.primary.rsrp} dBm`
-                    : null,
+                snapshot.radio.rsrp_dbm !== null
+                  ? snapshot.radio.rsrp_dbm + " dBm"
+                  : null,
               ],
               [
                 "SINR",
-                model.primary?.sinr === null
-                  ? null
-                  : model.primary?.sinr !== undefined
-                    ? `${model.primary.sinr} dB`
-                    : null,
+                snapshot.radio.sinr_db !== null
+                  ? snapshot.radio.sinr_db + " dB"
+                  : null,
               ],
               [
                 "WAN IPv4",

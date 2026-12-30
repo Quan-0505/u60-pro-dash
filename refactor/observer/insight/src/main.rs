@@ -1,8 +1,7 @@
 //! Standalone passive observer. No routing, rule, tun, or service control plane.
 mod assess;
 mod collect;
-mod history;
-mod model;
+use core_protocol::{history, observer as model};
 mod store;
 fn main() {
     if store::run().is_err() {

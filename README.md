@@ -25,7 +25,8 @@
 
 | 目录 | 角色 | 说明 |
 | --- | --- | --- |
-| [`u60-screen-515/`](u60-screen-515/) | **现役融合版小屏（推荐入口）** | 完全自包含的 5.15 融合版小屏源码（7.3.9 风格原生 C 绘图引擎 + 预旋转 RGB565 直推快路径 + Slint 二三级页面 + 方案 C 四宫格真实动态锁屏），以 99 项 ARM64 单测为保留基线 |
+| [`core-protocol/`](core-protocol/) | **共享契约** | 设备、射频、流量、供电、三地互联及 M5/M7 只读投影，见 [Phase 2 手册](docs/phase-2.md) |
+| [`u60-screen-515/`](u60-screen-515/) | **现役融合版小屏（推荐入口）** | 依赖同级 `core-protocol/` 的 5.15 融合版小屏源码（7.3.9 风格原生 C 绘图引擎 + 预旋转 RGB565 直推快路径 + Slint 二三级页面 + 方案 C 四宫格真实动态锁屏），以 99 项 ARM64 单测为保留基线 |
 | [`refactor/`](refactor/) | **M7 / M8 / M9 分进程栈** | `u60d`（M2）、非特权 6060 端口 `u60-web`（M8）、只读发布器 `u60-view`（M7）、`u60-sample/journal/insight`（M4/M42）以及桌面网络中心与线路时段对照（M9） |
 | [`zte-agent/`](zte-agent/) · [`u60-web/`](u60-web/) | **6060 管理核心与前端** | 本地管理代理与 React/Vite Web 管理面板 |
 | [`u60-screen/`](u60-screen/) | **M9 基线小屏** | 供 `refactor/prepare.py` 校验 `base.sha256` 与构建基础分进程版使用 |
@@ -56,11 +57,11 @@
 
 ### 1. 验证现役 5.15 融合版
 
-以 `u60-screen-515/` 为小屏开发入口，`u60-screen/` 保留给 M9 重建。完整依赖、测试边界和回滚流程见 [Phase 1 验收手册](docs/phase-1.md)，上游关系见 [维护策略](FORK.md)。
+以 `u60-screen-515/` 为小屏开发入口，`u60-screen/` 保留给 M9 重建。三端共享模型及接入方式见 [Phase 2 手册](docs/phase-2.md)。完整依赖、测试边界和回滚流程见 [Phase 1 验收手册](docs/phase-1.md)，上游关系见 [维护策略](FORK.md)。
 
 ```bash
 python3 -IB -X utf8 xtask check
-./xtask gate p1 --lab --sdk "$U60_SDK"
+./xtask gate p2 --lab --sdk "$U60_SDK"
 ```
 
 第一条命令校验接口、85 个入口、五语资源、M9 重建和打包保护。第二条在备妥离线依赖的 Linux 编译机上运行宿主机测试、模拟启动、浏览器、QEMU ARM64 和视觉回归，并构建静态程序。结果写入 `.u60-work/`。生成私有安装包与回滚包还需要可信的原始启动文件。所有命令都不会连接设备或发布产物。

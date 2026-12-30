@@ -1,6 +1,7 @@
 // Display adapter for the native 5.15 Slint application.
 // Only existing authenticated samples and non-sensitive presentation fields enter the C renderer.
-use crate::{Palette,Screen,agent::{Snapshot,model::number}};
+use crate::{Palette,Screen,agent::Snapshot};
+use core_protocol::telemetry::{RadioState, aggregate_carriers};
 use slint::{ComponentHandle,Image,Rgb8Pixel,SharedPixelBuffer};
 use std::time::{Duration,Instant};
 include!("frame.rs");
@@ -302,67 +303,6 @@ fn flag_on(v:&serde_json::Value)->bool {
         serde_json::Value::Number(n)=>n.as_u64()==Some(1),
         serde_json::Value::String(s)=>matches!(s.as_str(),"1"|"true"|"enable"),
         _=>false,
-    }
-}
-
-fn rate(v:&serde_json::Value)->Option<i32>{
-    number(v).filter(|n|n.is_finite() && (0.0..=12500000000.0).contains(n))
-        .map(|n|(n*8.0/1000.0).round() as i32)
-}
-
-fn aggregate_carriers(signal: &serde_json::Value, primary_band: &str) -> (i32, String, i32) {
-    let txt = |v: &serde_json::Value| -> String {
-        match v {
-            serde_json::Value::String(s) => s.trim().to_string(),
-            serde_json::Value::Number(n) => n.to_string(),
-            _ => String::new(),
-        }
-    };
-    let mut seen: Vec<(String, String, String, String)> = Vec::new();
-    let mut bands: Vec<String> = Vec::new();
-    let mut bw_sum: i32 = 0;
-    for (rat, list_key, pci_key, ch_key, band_key, bw_key) in [
-        ("NR", "nrca", "nr5g_pci", "nr5g_action_channel", "nr5g_action_band", "nr5g_bandwidth"),
-        ("LTE", "lteca", "lte_pci", "wan_active_channel", "wan_active_band", "lte_bandwidth"),
-    ] {
-        let mut entries: Vec<Vec<String>> = txt(&signal[list_key])
-            .split(';')
-            .filter_map(|row| {
-                let cols: Vec<String> = row.split(',').map(|c| c.trim().to_string()).collect();
-                (cols.len() >= 5 && cols[1] != "0" && !cols[1].is_empty() && !(cols[0] == "0" && cols[3] == "0"))
-                    .then_some(cols)
-            })
-            .collect();
-        let p_pci = txt(&signal[pci_key]);
-        let p_ch = txt(&signal[ch_key]);
-        let p_band = txt(&signal[band_key]);
-        let p_bw = number(&signal[bw_key])
-            .filter(|v| (1.0..=400.0).contains(v))
-            .map(|v| format!("{:.0}", v))
-            .unwrap_or_default();
-        if !p_pci.is_empty() && p_pci != "0" && !p_ch.is_empty() && p_ch != "0" && !p_band.is_empty()
-            && !entries.iter().any(|c| c[0] == p_pci && c[3] == p_ch)
-        {
-            entries.insert(0, vec![p_pci, p_band, "0".into(), p_ch, p_bw]);
-        }
-        for cols in entries {
-            let key = (rat.to_string(), cols[1].clone(), cols[0].clone(), cols[3].clone());
-            if seen.contains(&key) {
-                continue;
-            }
-            seen.push(key);
-            bands.push(cols[1].clone());
-            if let Ok(bw) = cols[4].parse::<f64>()
-                && (1.0..=400.0).contains(&bw)
-            {
-                bw_sum = bw_sum.saturating_add(bw.round() as i32);
-            }
-        }
-    }
-    if bands.len() >= 2 {
-        (bands.len() as i32, bands.join("+"), bw_sum)
-    } else {
-        (bands.len() as i32, primary_band.to_string(), bw_sum)
     }
 }
 
@@ -917,11 +857,13 @@ impl Panel {
             return;
         }
         let none=serde_json::Value::Null;
-        let signal=s.get("signal").unwrap_or(&none);
+        let snapshot=s.telemetry();
+        let signal=if snapshot.device.radio_state == RadioState::Available {
+            s.get("signal").unwrap_or(&none)
+        } else { &none };
         let operating=s.get("operating").unwrap_or(&none);
-        let traffic=s.get("traffic").unwrap_or(&none);
         let charger=s.get("charger").unwrap_or(&none);
-        let airplane=operating["airplane"]["enabled"]==true;
+        let airplane=snapshot.device.radio_state == RadioState::Airplane;
         let data_ready = ui.get_connection_live()
             && s.get("battery").is_some()
             && (0..=100).contains(&ui.get_battery_level())
@@ -941,22 +883,8 @@ impl Panel {
         if ui.get_locked(){self.page=HOME;}
         let on_subpage = !ui.get_locked() && ui.get_view() != 0;
         let page=if ui.get_locked(){LOCK}else{self.page};
-        let cpu_val = s.get("health")
-            .and_then(|v| number(&v["cpu"]["overall"]).or_else(|| number(&v["cpu_pct"])))
-            .filter(|x| (0.0..=100.0).contains(x))
-            .map_or(-1, |v| v.round() as i32);
-        let temp_val = s.get("battery")
-            .and_then(|v| number(&v["temperature_c"]))
-            .or_else(|| {
-                s.get("health")?["thermal"]["sensors"]
-                    .as_array()?
-                    .iter()
-                    .filter_map(|x| number(&x["temperature_c"]))
-                    .filter(|n| (-40.0..=150.0).contains(n))
-                    .reduce(f64::max)
-            })
-            .filter(|x| (-50.0..=110.0).contains(x))
-            .map_or(-99, |v| v.round() as i32);
+        let cpu_val = snapshot.device.cpu_percent.map_or(-1, |v| v.round() as i32);
+        let temp_val = snapshot.device.temperature_c.map_or(-99, |v| v.round() as i32);
         let mut p=Frame{
             page,theme:if ui.global::<Palette>().get_dark(){self.night.clamp(0,2)}else{3},
             brightness:ui.get_brightness().clamp(10,100),
@@ -979,15 +907,12 @@ impl Panel {
             sim_slot:meta.2.clamp(0,2),
             ..Default::default()
         };
-        let rsrp=|k:&str|number(&signal[k]).filter(|v|(-160.0..=-20.0).contains(v));
-        let nr=rsrp("nr5g_rsrp");
-        p.rsrp=nr.or_else(||rsrp("lte_rsrp")).map_or(0,|v|v.round() as i32);
+        let radio=snapshot.radio;
+        p.rsrp=radio.rsrp_dbm.map_or(0,|v|v.round() as i32);
         p.registered=(!airplane && p.rsrp<0 && ui.get_signal_level()>0) as i32;
-        let (snr,bw,band)=if nr.is_some(){("nr5g_snr","nr5g_bandwidth","nr5g_action_band")}
-            else{("lte_snr","lte_bandwidth","wan_active_band")};
-        p.sinr10=number(&signal[snr]).filter(|n|(-30.0..=60.0).contains(n)).map_or(-9999,|v|(v*10.0).round() as i32);
-        p.bandwidth=number(&signal[bw]).filter(|n|(1.0..=400.0).contains(n)).unwrap_or(0.0) as i32;
-        let primary_band = crate::agent::model::text(&signal[band]);
+        p.sinr10=radio.sinr_db.map_or(-9999,|v|(v*10.0).round() as i32);
+        p.bandwidth=radio.bandwidth_mhz.unwrap_or(0.0) as i32;
+        let primary_band = crate::agent::model::text(&signal[radio.band_key()]);
         let (ca_cnt, ca_band, ca_bw) = aggregate_carriers(signal, &primary_band);
         if ca_cnt >= 2 {
             p.ca_cnt = ca_cnt;
@@ -1065,8 +990,7 @@ impl Panel {
             };
             text(&mut p.wifiband,&wb_str);
         }
-        let pair=rate(&traffic["real_rx_speed"]).zip(rate(&traffic["real_tx_speed"]));
-        if let Some((rx,tx))=pair.filter(|_|!airplane){
+        if let Some((rx,tx))=snapshot.traffic.kbps(){
             if self.sampled.is_none_or(|t|t.elapsed()>=Duration::from_millis(980)) {
                 self.rx.rotate_left(1);self.tx.rotate_left(1);
                 self.sampled=Some(Instant::now());
@@ -1199,6 +1123,11 @@ mod tests {
         let mut label=[0;9];text(&mut label,"移动网络\0");
         assert_eq!(std::str::from_utf8(&label[..6]).unwrap(),"移动");
         assert_eq!(label[6..],[0;3]);
+        let rate = |value: &serde_json::Value| {
+            let raw = serde_json::json!({"real_rx_speed":value, "real_tx_speed":0});
+            core_protocol::telemetry::Traffic::read(&raw, RadioState::Available)
+                .kbps().map(|(rx, _)| rx)
+        };
         assert_eq!(rate(&serde_json::json!("1250000")),Some(10000));
         assert_eq!(rate(&serde_json::json!(-1)),None);
         assert_eq!(rate(&serde_json::Value::Null),None);

@@ -24,7 +24,7 @@ pub fn make(a:&mut Archive,f:&Facts)->Option<Report>{
     let segments=a.update(at,core)?;
     let all=minutes(&segments,at);
     let signals=align(&all,peer.as_ref());
-    let mut out=Report{version:7,at,tick,core,logged,peers:peer.as_ref().map(|p|p.1),windows:Default::default()};
+    let mut out=Report{version:core_protocol::policy::REVIEW_VERSION,at,tick,core,logged,peers:peer.as_ref().map(|p|p.1),windows:Default::default()};
     for (w,h) in out.windows.iter_mut().zip(HOURS){
         let from=core/60*60+60-h*3600;
         let k=all.partition_point(|m|m.t<from);

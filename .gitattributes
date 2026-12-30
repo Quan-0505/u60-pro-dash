@@ -12,3 +12,4 @@ zte-agent/src/web/assets/*.js -text
 /u60-screen-515/frame.schema text eol=lf
 /refactor/patches/*.patch text eol=lf
 /refactor/base.sha256 text eol=lf
+/core-protocol/** text eol=lf

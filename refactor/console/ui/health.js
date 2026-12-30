@@ -2,6 +2,7 @@
 // M1.2. Pure interpretation of the existing M1.1, M4 and optional M3 result.
 // Keep each evidence layer independent. No URL, socket, selector or remediation.
 (function(root){
+  const {policy}=typeof module==='undefined'?root.U60Protocol:require('../../../core-protocol/browser.js');
   const roles=['ai','general','tg'];
   const names={config:'配置',proxies:'代理组',providers:'提供方',rules:'规则',connections:'连接'};
   const int=n=>Number.isSafeInteger(n)&&n>=0;
@@ -20,7 +21,7 @@
        at:null,complete:false,comparable:false,retries:[],missing:[],detail:'等待可核验的分项数据'});
     if(!p)return fallback('missing');
     if(!int(p.at)||!int(at)||at<p.at)return fallback('invalid');
-    if(at-p.at>95)return fallback('expired');
+    if(at-p.at>policy.PROXY_TTL)return fallback('expired');
     const missing=[],retries=[];
     for(const key of Object.keys(names)){
       const v=p.sources?.[key];
@@ -48,7 +49,7 @@
     let code='unknown';
     if(v.active===0&&v.mode==='idle'&&[v.paired,v.progress,v.new_rx,v.reset].every(n=>n===0||n===null))code='idle';
     else if(v.active>0&&v.mode==='baseline'&&p.comparison==='baseline')code='baseline';
-    else if(p.comparison==='paired'&&int(p.elapsed_s)&&p.elapsed_s>0&&p.elapsed_s<=95&&
+    else if(p.comparison==='paired'&&int(p.elapsed_s)&&p.elapsed_s>0&&p.elapsed_s<=policy.PROXY_TTL&&
        [v.progress,v.new_rx,v.paired,v.reset].every(int)&&v.progress+v.reset<=v.paired&&v.paired+v.new_rx<=v.active){
       const mode=v.progress?'progress':v.new_rx?'new_rx':v.reset?'reset':'quiet';
       if(v.mode===mode&&v.active)code=mode;
@@ -75,26 +76,26 @@
     const b=useManual?manual:s.business;
     if(!b)return all('missing');
     if(![s.at,s.tick,b.at,b.tick,at].every(int)||!Array.isArray(b.rows)||b.rows.length!==3||
-       b.at>at||(!useManual&&b.at>s.at)||Math.abs((s.at-b.at)-(s.tick-b.tick))>3||
+       b.at>at||(!useManual&&b.at>s.at)||Math.abs((s.at-b.at)-(s.tick-b.tick))>policy.MAX_SKEW||
        (b.age!==null&&!int(b.age)))return all('invalid');
     const age=at-b.at;
-    if(age>300)return all('expired');
+    if(age>policy.TARGET_TTL)return all('expired');
     return b.rows.map((r,i)=>{
-      if(!r||!(r.active===null||within(r.active,4096))||!(r.progress_s===null||within(r.progress_s,90)))return empty('invalid');
-      const active=age<=90?r.active:null;
+      if(!r||!(r.active===null||within(r.active,4096))||!(r.progress_s===null||within(r.progress_s,policy.PROGRESS_TTL)))return empty('invalid');
+      const active=age<=policy.PROGRESS_TTL?r.active:null;
       if(r.result==='unverified'&&r.http===null&&r.ms===null)return empty('unverified',active);
       if(!int(b.age)||!within(r.ms,30000))return empty('invalid');
-      if(b.age+age>300)return empty('expired',active);
+      if(b.age+age>policy.TARGET_TTL)return empty('expired',active);
       const ok=r.http===null?['timeout','connect_tls','no_http'].includes(r.result):
           int(r.http)&&r.http>=100&&r.http<=599&&httpCode(i,r.http)===r.result;
       if(!ok)return empty('invalid');
       return {code:r.result,label:labels[r.result],http:r.http,ms:r.ms,at:b.at-b.age,active,
-        progress:int(r.progress_s)&&r.progress_s+age<=90};
+        progress:int(r.progress_s)&&r.progress_s+age<=policy.PROGRESS_TTL};
     });
   }
   function evaluate({sample,proxy=null,manual=null,at=sample?.at}={}){
     const s=sample||{},c=s.core||{},f=s.flow||{};
-    const recent=observed(s.at,at,25),core=recent&&within(c.age,25-(at-s.at));
+    const recent=observed(s.at,at,policy.ROUTE_TTL),core=recent&&within(c.age,policy.ROUTE_TTL-(at-s.at));
     const mark=(v,fresh)=>fresh&&['ok','bad'].includes(v)?v:'unknown';
     const link=mark(f.link,recent),wan=mark(c.wan,core),dns=mark(c.dns,core),listener=mark(f.listeners,recent);
     const access=link==='ok'&&wan==='ok'?'ok':[link,wan].includes('bad')?'bad':'unknown';
@@ -103,7 +104,7 @@
       const traffic=flow(proxy,key,cap),target=results[i];
       const noHttp=['timeout','connect_tls','no_http'].includes(target.code);
       const signal=target.progress||(['progress','new_rx'].includes(traffic.code)&&
-        int(target.at)&&Math.abs(traffic.at-target.at)<=90);
+        int(target.at)&&Math.abs(traffic.at-target.at)<=policy.PROGRESS_TTL);
       const mixed=noHttp&&signal;
       const hint=mixed?'请求未获响应，同组近期有下行，需复核':
         noHttp?'请求未获响应，原因待核实':target.code==='auth_required'?'收到认证要求，未校验登录':

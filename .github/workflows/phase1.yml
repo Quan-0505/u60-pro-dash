@@ -22,6 +22,11 @@ jobs:
           node-version: '24'
       - name: Check schema, translations, archive verification and M9 assembly
         run: python3 -IB -X utf8 xtask check
+      - name: Verify shared telemetry and public projections
+        run: |
+          cargo test --locked -p core-protocol --lib
+          cargo build --locked -p core-protocol --example contract
+          node core-protocol/tests/parity.cjs target/debug/examples/contract
       - name: Verify synthetic console and retention data
         env:
           U60_SSH_HOST: ''

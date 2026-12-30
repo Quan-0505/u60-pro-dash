@@ -16,13 +16,10 @@ import {
   setSession,
   type ObjectData,
 } from "./api";
-export type Reading = {
-  data: ObjectData | null;
-  error: string | null;
-  age_ms: number;
-  seq: number;
-  received: number;
-};
+import "../../core-protocol/browser.js";
+import type { TopicEvent } from "../../core-protocol/browser.js";
+
+export type Reading = TopicEvent<ObjectData> & { received: number };
 type Live = {
   state: "connecting" | "live" | "offline" | "paused";
   readings: Record<string, Reading>;
@@ -106,6 +103,8 @@ export function LiveProvider({
         const reader = response.body.getReader(),
           decoder = new TextDecoder(),
           parser = new EventParser();
+        const sequences = new Map<string, number>();
+        let hello = false;
         for (;;) {
           const part = await reader.read();
           if (part.done) break;
@@ -130,7 +129,12 @@ export function LiveProvider({
             }
             if (frame.event === "hello") {
               delay = 1000;
-              const id = (frame.data as ObjectData).agent_instance;
+              const { v, agent_instance: id } = frame.data as ObjectData;
+              if (v !== U60Protocol.policy.VERSION || !Number.isInteger(id) || id < 0) {
+                await reader.cancel();
+                throw new Error("Unsupported event stream");
+              }
+              hello = true;
               const changed =
                 instance.current !== undefined && instance.current !== id;
               instance.current = id;
@@ -141,11 +145,18 @@ export function LiveProvider({
               }));
               continue;
             }
-            if (!topicKey.split(",").includes(frame.event)) continue;
+            if (!hello || !topicKey.split(",").includes(frame.event)) continue;
             const value = frame.data as Reading;
+            if (
+              !Number.isSafeInteger(value?.seq) ||
+              value.seq <= (sequences.get(frame.event) ?? -1)
+            )
+              continue;
+            sequences.set(frame.event, value.seq);
             setLive((s) =>
               s.readings[frame.event]?.seq === value.seq &&
-              s.readings[frame.event]?.error === value.error
+              s.readings[frame.event]?.error === value.error &&
+              s.readings[frame.event]?.age_ms === value.age_ms
                 ? s
                 : {
                     ...s,
@@ -155,13 +166,13 @@ export function LiveProvider({
                       [frame.event]: { ...value, received: Date.now() },
                     },
                     history:
-                      frame.event === "traffic"
+                      frame.event === "traffic" && s.readings.traffic?.seq !== value.seq
                         ? [
                             ...s.history.slice(-59),
                             {
-                              ...(value.error ||
-                              s.readings.operating?.data?.airplane?.enabled !==
-                                false
+                              ...(!U60Protocol.freshData("traffic", value) ||
+                              U60Protocol.freshData("operating", s.readings.operating)
+                                ?.airplane?.enabled !== false
                                 ? {}
                                 : value.data),
                               time: Date.now(),

@@ -1,6 +1,6 @@
 //! Ten-second observations, minute summaries, ten-minute segments.
 //! A missing observation is an explicit gap, never an inferred recovery.
-use crate::model::*;
+use crate::{observer::*, policy::OBSERVER_SCHEMA};
 use serde::{Deserialize, Serialize};
 
 pub const PERIOD: u64 = 600;
@@ -91,14 +91,14 @@ pub struct Segment {
 impl Segment {
     pub fn new(at: u64) -> Self {
         Self {
-            schema: 4,
+            schema: OBSERVER_SCHEMA,
             slot: at / PERIOD,
             minutes: vec![],
         }
     }
     pub fn valid(&self) -> bool {
         let mut prev = None;
-        self.schema == 4
+        self.schema == OBSERVER_SCHEMA
             && !self.minutes.is_empty()
             && self.minutes.len() <= 10
             && self.minutes.iter().all(|m| {

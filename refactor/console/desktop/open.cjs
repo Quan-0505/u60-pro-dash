@@ -45,7 +45,10 @@ async function launch({headless=false,role='viewer',session=new Session(role),vi
     const {chromium}=require(require.resolve('playwright', {
         paths:[path.resolve(__dirname, '../../../u60-web'), __dirname]
     }));
-    const assets={};
+    const assets={
+        '/protocol.js':{contentType:'application/javascript; charset=utf-8',
+            body:fs.readFileSync(path.resolve(__dirname,'../../../core-protocol/browser.js'))}
+    };
     for(const [key,[file,type]] of Object.entries(mime)){
         assets[key]={contentType:type,body:fs.readFileSync(path.join(__dirname,'..','ui',file))};
     }

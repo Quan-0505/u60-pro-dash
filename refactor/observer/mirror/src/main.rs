@@ -2,8 +2,7 @@
 //! the fields in the two public surface models, never the original objects.
 #[path = "../../view.rs"]
 mod view;
-#[allow(dead_code)] mod model;
-#[allow(dead_code)] mod history;
+use core_protocol::{history, observer as model};
 #[allow(dead_code,unused_imports)] mod ledger;
 mod archive;
 mod count;
@@ -23,6 +22,7 @@ use std::{
     time::Duration,
 };
 use view::*;
+use core_protocol::projection::sample_time as time;
 
 const M4: &str = "/tmp/u60-m4";
 const M42: &str = "/tmp/u60-m42";
@@ -52,18 +52,6 @@ fn observed(x: &Value, ver: u64, at: u64, tick: u64, max: u64) -> Option<u64> {
         return None;
     }
     time(x, at, tick, max)
-}
-fn time(x: &Value, at: u64, tick: u64, max: u64) -> Option<u64> {
-    let t = n(&x["at"])?;
-    let v = n(&x["tick"])?;
-    (fresh(Some(t), at, max) && aligned(t, v, at, tick) && tick - v <= max).then_some(t)
-}
-fn mark(x: &Value) -> Mark {
-    match word(x) {
-        "ok" => Mark::Ok,
-        "bad" => Mark::Bad,
-        _ => Mark::Unknown,
-    }
 }
 fn since(t: u64, x: &Value) -> Option<u64> {
     t.checked_sub(n(x)?)
@@ -275,45 +263,12 @@ fn business(f: &mut Facts, b: &Value, st: u64, tick: u64) {
     }
 }
 fn collect(now: &Value, h: &Value, p: &Value, at: u64, tick: u64) -> Facts {
-    let mut f = Facts {
-        at,
-        tick,
-        version: 1,
-        capture: "missing".into(),
-        ..Default::default()
-    };
-    let s = &now["sample"];
-    let c = &s["core"];
-    if let Some(t) = time(s, at, tick, 25).filter(|_| now["schema"] == 4) {
-        f.core = Some(t);
-        f.access = since(t, &c["age"]);
-        f.routes = since(t, &c["mesh_s"]);
-        f.wan = mark(&c["wan"]);
-        f.dns = mark(&c["dns"]);
-        f.link = mark(&s["flow"]["link"]);
-        f.protected = c["guards"] == 9 && c["layout"] == "ok";
-        if let Some(list) = c["sites"].as_array().filter(|a| a.len() == 3) {
-            for (i, r) in list.iter().enumerate() {
-                if r["verified"] != "ok" {
-                    continue;
-                }
-                let path = match word(&r["path"]) {
-                    "wg" => Path::Wg,
-                    "ts" => Path::Ts,
-                    _ => continue,
-                };
-                f.sites[i] = Site {
-                    path,
-                    wg: mark(&r["wg"]),
-                    ts: mark(&r["ts"]),
-                    wg_at: since(t, &r["wg_s"]),
-                    ts_at: since(t, &r["ts_s"]),
-                };
-            }
-        }
+    let mut f = Facts::from_observer(now, at, tick);
+    if let Some(t) = f.core {
+        let s = &now["sample"];
         business(&mut f, &s["business"], t, n(&s["tick"]).unwrap_or_default());
     }
-    f.heartbeat = observed(h, 42, at, tick, 18).filter(|_| {
+    f.heartbeat = observed(h, 42, at, tick, core_protocol::policy::HEARTBEAT_TTL).filter(|_| {
         h["bad"]
             .as_array()
             .is_some_and(|a| a.iter().all(token) && h["ok"].as_bool() == Some(a.is_empty()))
@@ -456,6 +411,48 @@ fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn observed_paths() -> Value {
+        let site = serde_json::json!({"path":"wg","verified":"ok","wg":"ok","wg_s":0,"ts":"ok","ts_s":35});
+        serde_json::json!({
+            "schema":4, "sample":{"at":600,"tick":100,"flow":{"link":"ok"},
+            "core":{"age":1,"mesh_s":0,"layout":"ok","guards":9,"wan":"ok","dns":"ok",
+                "sites":[site,site,site]}}
+        })
+    }
+    #[test]
+    fn publication_roundtrip_keeps_only_public_routes() {
+        let mut raw = observed_paths();
+        raw["sample"]["owner"] = Value::from("private-marker");
+        let f = collect(&raw, &Value::Null, &Value::Null, 600, 100);
+        let bytes = serde_json::to_vec(&f).unwrap();
+        assert!(!String::from_utf8_lossy(&bytes).contains("private-marker"));
+        let read: Facts = serde_json::from_slice(&bytes).unwrap();
+        let screen = project(&read, 600, 100, false).unwrap();
+        let web = project(&read, 600, 100, true).unwrap();
+        assert_eq!(screen["sites"], web["view"]["sites"]);
+        assert_eq!(screen["sites"][0]["status"], "primary");
+        assert!(screen.get("services").is_none());
+    }
+    #[test]
+    fn observation_clocks_cannot_revive_a_stale_site() {
+        for (at, tick) in [(626,126), (600,104), (599,100), (601,99)] {
+            let f = collect(&observed_paths(), &Value::Null, &Value::Null, at, tick);
+            let view = project(&f, at, tick, false).unwrap();
+            assert_eq!(view["sites"][0]["status"], "stale");
+            assert_eq!(view["protected"], false);
+        }
+    }
+    #[test]
+    fn partial_mesh_does_not_confirm_other_sites() {
+        let mut raw = observed_paths();
+        raw["sample"]["core"]["sites"].as_array_mut().unwrap().pop();
+        let f = collect(&raw, &Value::Null, &Value::Null, 600, 100);
+        let view = project(&f, 600, 100, false).unwrap();
+        for site in view["sites"].as_array().unwrap() {
+            assert_eq!(site["status"], "unverified");
+            assert_eq!(site["current"], false);
+        }
+    }
     #[test]
     fn racy_or_expired() {
         let f = Facts {

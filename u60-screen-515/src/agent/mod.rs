@@ -6,6 +6,7 @@ pub mod network;
 mod sse;
 pub use http::Error;
 
+use core_protocol::telemetry::{self, TopicEvent};
 use reqwest::Method;
 use serde_json::Value;
 use std::{
@@ -93,24 +94,41 @@ impl Snapshot {
             ..Default::default()
         }
     }
+    fn operating(&self) -> Option<&Value> {
+        self.values
+            .contains_key("operating")
+            .then(|| self.get("operating").unwrap_or(&Value::Null))
+    }
+
+    pub fn traffic(&self) -> telemetry::Traffic {
+        telemetry::Traffic::read(
+            self.get("traffic").unwrap_or(&Value::Null),
+            telemetry::RadioState::read(self.operating()),
+        )
+    }
+
+    pub fn telemetry(&self) -> telemetry::Snapshot {
+        let read = |topic: &str| self.get(topic).unwrap_or(&Value::Null);
+        telemetry::Snapshot::read(
+            self.operating(),
+            read("signal"),
+            read("traffic"),
+            read("health"),
+            read("battery"),
+            read("charger"),
+        )
+    }
+
     pub fn get(&self, topic: &str) -> Option<&Value> {
         let sample = self.values.get(topic)?;
         // Unchanged sampled values need not be sent again. A healthy stream and
         // a good initial age establish freshness; elapsed receipt time does not.
-        let max_age = match topic {
-            "traffic" => 2000,
-            "signal" | "health" => 4000,
-            "battery" | "charger" => 10_000,
-            "operating" => 5_000,
-            "clients" => 20_000,
-            _ => 60_000,
-        };
         (self.status == Status::Live
             && !sample.failed
-            && sample.age_ms <= max_age
+            && sample.age_ms <= telemetry::max_age_ms(topic)
             && self
                 .packet_at
-                .is_some_and(|t| t.elapsed() < Duration::from_secs(45)))
+                .is_some_and(|t| t.elapsed() < Duration::from_secs(core_protocol::policy::STREAM_IDLE)))
         .then_some(&sample.data)
     }
 }
@@ -497,7 +515,7 @@ async fn watch(
                         };
                         match frame.event.as_str() {
                             "hello" => {
-                                if data["v"] != 1 || data["agent_instance"].as_u64().is_none() {
+                                if data["v"] != core_protocol::policy::VERSION || data["agent_instance"].as_u64().is_none() {
                                     return End::Unsupported;
                                 }
                                 let instance = data["agent_instance"].as_u64();
@@ -527,19 +545,18 @@ async fn watch(
                                 _ => return End::Login,
                             },
                             name if hello && topics.iter().any(|t| t == name) => {
-                                let Some(seq) = data["seq"].as_u64() else {
+                                let Some(event) = TopicEvent::read(&data) else {
                                     break 'response;
                                 };
-                                let age_ms = data["age_ms"].as_u64().unwrap_or(u64::MAX);
+                                let seq = event.seq;
                                 update(&shared, |s| {
                                     if s.values.get(name).is_none_or(|old| seq > old.seq) {
                                         s.values.insert(
                                             name.into(),
                                             Sample {
-                                                data: data["data"].clone(),
-                                                age_ms,
-                                                failed: !data["error"].is_null()
-                                                    || data["data"].is_null(),
+                                                data: event.data.cloned().unwrap_or_default(),
+                                                age_ms: event.age_ms,
+                                                failed: event.error.is_some() || event.data.is_none(),
                                                 seq,
                                             },
                                         );
