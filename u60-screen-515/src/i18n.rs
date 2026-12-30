@@ -1,45 +1,10 @@
 //! Offline UI translations. Only authored copy enters this module; device data
 //! and protocol identifiers must never be used as translation keys.
-use serde::{Deserialize, Serialize};
+pub use screen_engine::theme::Locale;
 #[cfg(not(test))]
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::{collections::HashMap, sync::OnceLock};
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
-pub enum Locale {
-    #[serde(rename = "zh-Hant")]
-    Traditional = 1,
-    #[serde(rename = "en")]
-    English = 2,
-    #[serde(rename = "ja")]
-    Japanese = 3,
-    #[serde(rename = "ko")]
-    Korean = 4,
-    #[default]
-    #[serde(rename = "zh-Hans", other)]
-    Simplified = 0,
-}
-impl Locale {
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::Simplified => "zh-Hans",
-            Self::Traditional => "zh-Hant",
-            Self::English => "en",
-            Self::Japanese => "ja",
-            Self::Korean => "ko",
-        }
-    }
-    pub fn parse(code: &str) -> Option<Self> {
-        match code {
-            "zh-Hans" => Some(Self::Simplified),
-            "zh-Hant" => Some(Self::Traditional),
-            "en" => Some(Self::English),
-            "ja" => Some(Self::Japanese),
-            "ko" => Some(Self::Korean),
-            _ => None,
-        }
-    }
-}
 #[cfg(not(test))]
 static LOCALE: AtomicU8 = AtomicU8::new(0);
 #[cfg(test)]

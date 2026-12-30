@@ -1,3 +1,4 @@
+mod backend;
 mod vantage;
 mod power_ext;
 mod credential;
@@ -8,7 +9,7 @@ mod m5;
 mod carrier;
 mod chrome;
 mod config;
-#[cfg(feature = "device")]
+#[cfg(feature = "device-hal")]
 mod device;
 mod features;
 mod home;
@@ -265,7 +266,7 @@ fn main() -> Result<()> {
         return Ok(());
     }
     if opts.device {
-        #[cfg(feature = "device")]
+        #[cfg(feature = "device-hal")]
         return device::run(
             &app,
             software.expect("software platform"),
@@ -278,7 +279,7 @@ fn main() -> Result<()> {
             opts.touch_rotate.unwrap_or(true),
             opts.touch.as_deref(),
         );
-        #[cfg(not(feature = "device"))]
+        #[cfg(not(feature = "device-hal"))]
         bail!("rebuild with --no-default-features --features device");
     }
     app.ui.run()?;

@@ -1,5 +1,5 @@
 [workspace]
-members = ["zte-agent", "euicc", "core-protocol", "hal-device", "adapter-firmware"]
+members = ["zte-agent", "euicc", "core-protocol", "hal-device", "adapter-firmware", "screen-engine"]
 resolver = "2"
 
 [profile.release]

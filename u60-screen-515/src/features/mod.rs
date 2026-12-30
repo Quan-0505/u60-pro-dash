@@ -15,6 +15,7 @@ pub(crate) mod operating;
 mod proxy;
 mod radio;
 mod refresh;
+pub(crate) mod registry;
 mod scheduler;
 mod services;
 mod settings;
@@ -415,23 +416,9 @@ impl Plan {
     }
 }
 pub fn reads(id: &str) -> Option<Vec<Read>> {
-    if id == "history" {
-        return Some(vec![]);
-    }
-    operating::reads(id)
-        .or_else(|| settings::reads(id))
-        .or_else(|| status::reads(id))
-        .or_else(|| network::reads(id))
-        .or_else(|| lists::reads(id))
-        .or_else(|| messages::reads(id))
-        .or_else(|| radio::reads(id))
-        .or_else(|| services::reads(id))
-        .or_else(|| esim::reads(id))
-        .or_else(|| forwarding::reads(id))
-        .or_else(|| scheduler::reads(id))
-        .or_else(|| wifi_share::reads(id))
-        .or_else(|| proxy::reads(id))
+    (registry::handler(id)?.reads)(id)
 }
+
 pub fn page(id: &str, readings: &Data) -> Page {
     page_for(crate::agent::CAPABILITIES, id, readings)
 }
@@ -468,42 +455,9 @@ fn page_for(source: adapter_firmware::CapabilitySet, id: &str, readings: &Data) 
     result
 }
 fn feature_page(id: &str, readings: &Data) -> Page {
-    if operating::reads(id).is_some() {
-        return operating::page(id, readings);
-    }
-    if proxy::reads(id).is_some() {
-        return proxy::page(id, readings);
-    }
-    if id == "wifi-share" {
-        return wifi_share::page(readings);
-    }
-    if id == "history" {
-        return history::page(readings);
-    }
-    if forwarding::reads(id).is_some() {
-        return forwarding::page(id, readings);
-    }
-    if scheduler::reads(id).is_some() {
-        return scheduler::page(id, readings);
-    }
-    if settings::reads(id).is_some() {
-        settings::page(id, readings)
-    } else if esim::reads(id).is_some() {
-        esim::page(id, readings)
-    } else if services::reads(id).is_some() {
-        services::page(id, readings)
-    } else if radio::reads(id).is_some() {
-        radio::page(id, readings)
-    } else if messages::reads(id).is_some() {
-        messages::page(id, readings)
-    } else if lists::reads(id).is_some() {
-        lists::page(id, readings)
-    } else if network::reads(id).is_some() {
-        network::page(id, readings)
-    } else {
-        status::page(id, readings)
-    }
+    registry::handler(id).map_or_else(Page::default, |h| (h.page)(id, readings))
 }
+
 /// Show only the inputs relevant to the current form choices; keep hidden
 /// drafts intact, and retain original field indexes for keyboard callbacks.
 pub fn visibility(id: &str, page: &mut Page) {
@@ -543,36 +497,12 @@ pub fn plan(id: &str, action: &str, page: &Page, readings: &Data) -> Result<Plan
 }
 
 fn feature_plan(id: &str, action: &str, page: &Page, readings: &Data) -> Result<Plan> {
-    if operating::reads(id).is_some() {
-        return operating::plan(id, action, page, readings);
-    }
-    if proxy::reads(id).is_some() {
-        return proxy::plan(id, action, page, readings);
-    }
-    if forwarding::reads(id).is_some() {
-        return forwarding::plan(id, action, page, readings);
-    }
-    if scheduler::reads(id).is_some() {
-        return scheduler::plan(id, action, page, readings);
-    }
-    if settings::reads(id).is_some() {
-        settings::plan(id, action, page, readings)
-    } else if esim::reads(id).is_some() {
-        esim::plan(id, action, page, readings)
-    } else if services::reads(id).is_some() {
-        services::plan(id, action, page, readings)
-    } else if radio::reads(id).is_some() {
-        radio::plan(id, action, page, readings)
-    } else if messages::reads(id).is_some() {
-        messages::plan(id, action, page, readings)
-    } else if lists::reads(id).is_some() {
-        lists::plan(id, action, page, readings)
-    } else if network::reads(id).is_some() {
-        network::plan(id, action, page, readings)
-    } else {
-        status::plan(id, action, page, readings)
-    }
+    let prepare = registry::handler(id)
+        .and_then(|handler| handler.plan)
+        .ok_or_else(|| anyhow::anyhow!("{}", crate::i18n::tr("此操作当前不可用。")))?;
+    prepare(id, action, page, readings)
 }
+
 pub fn selected(readings: &Data) -> Option<&str> {
     data(readings, "__selection").as_str()
 }
@@ -653,21 +583,7 @@ fn qr_pixels(
     Some(slint::Image::from_rgb8(pixels))
 }
 pub fn topics(id: &str) -> &'static [&'static str] {
-    match id {
-        "quick-controls" | "mobile-modes" | "power-save" => &["operating"],
-        "signal-live" | "carriers" => &["signal"],
-        "resources" => &["health"],
-        "battery-details" => &["charger", "battery_info"],
-        "traffic" => &["traffic"],
-        "sim-info" => &["sim"],
-        "wan" => &["wan"],
-        "processes" => &["processes"],
-        "esim-download" => &["esim_download"],
-        "esim-profiles" => &["esim_switch"],
-        "speedtest" => &["speedtest"],
-        "usb" => &["usb", "charger"],
-        _ => &[],
-    }
+    registry::PAGES.get(id).map_or(&[], |entry| entry.spec.topics)
 }
 
 /// Run only declared reads, without taking over the display or printing values.

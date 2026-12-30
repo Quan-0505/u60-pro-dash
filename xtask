@@ -30,7 +30,10 @@ def arguments():
     for name in ('build', 'test', 'visual', 'gate', 'release'):
         args = sub.add_parser(name)
         if name == 'gate':
-            args.add_argument('phase', choices=('p1', 'p2', 'p3'))
+            args.add_argument('phase', choices=('p1', 'p2', 'p3', 'p4'))
+        if name == 'build':
+            args.add_argument('--backend', choices=('native-rgb565', 'slint'), default='native-rgb565',
+                              help='5.15 uses native-rgb565. Slint builds the classic software UI only.')
         if name != 'test':
             args.add_argument('--sdk', type=Path)
         if name in ('test', 'gate', 'release'):
@@ -75,13 +78,13 @@ def fingerprint():
     return checks.tree_hash(ROOT, checks.inputs())
 
 
-def source_info(prefix, digest):
+def source_info(prefix, digest, *, native):
     libs = SCREEN / 'native/out'
     return dict(commit=checks.git('rev-parse', 'HEAD').decode().strip(), inputs_sha256=digest,
                 rustc=pipeline.run(['rustc', '-V']).strip(),
                 gcc=pipeline.run([prefix + 'gcc', '-dumpfullversion']).strip(),
                 target=pipeline.TARGET, sdk_archives={name: checks.sha((libs / name).read_bytes())
-                for name in ('libfreetype.a', 'libz.a', 'libvantage.a')})
+                for name in ('libfreetype.a', 'libz.a', 'libvantage.a')} if native else {})
 
 
 def main():
@@ -104,7 +107,7 @@ def main():
         os.umask(0o022)
     if getattr(args, 'lab', False):
         lab_environment()
-    for key in ('U60_TEST_FRAMES', 'U60_SCREEN_TEST_IMAGES', 'U60_SSH_HOST', 'M5_LAB',
+    for key in ('U60_PAGE_INVENTORY', 'U60_TEST_FRAMES', 'U60_SCREEN_TEST_IMAGES', 'U60_SSH_HOST', 'M5_LAB',
                 'M5_SCREEN_OUTPUT', 'U60_TEST_LEGACY_EDITOR'):
         os.environ.pop(key, None)
     os.environ.update(CARGO_NET_OFFLINE='true', npm_config_offline='true')
@@ -134,13 +137,15 @@ def main():
         if cmd in ('test', 'gate', 'release'):
             report['host'] = pipeline.host(m9, args.lab)
         if cmd != 'test':
-            prefix = pipeline.native(args.sdk)
+            report['backend'] = getattr(args, 'backend', 'native-rgb565')
+            native = report['backend'] == 'native-rgb565'
+            prefix = pipeline.configure_sdk(args.sdk, native=native)
             if cmd != 'build':
                 report['visual'] = pipeline.arm(prefix, out)
             if cmd != 'visual':
-                binary = pipeline.release().read_bytes()
+                binary = pipeline.release(native=native).read_bytes()
                 package.executable(binary)
-                report.update(binary_sha256=checks.sha(binary), source=source_info(prefix, digest))
+                report.update(binary_sha256=checks.sha(binary), source=source_info(prefix, digest, native=native))
                 file = out / 'u60-screen'
                 file.write_bytes(binary)
                 file.chmod(0o700)

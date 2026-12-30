@@ -97,58 +97,11 @@ pub fn write_json_atomic(path: &Path, value: &impl Serialize) -> Result<()> {
 }
 
 pub fn parse_color(value: &str) -> Result<[u8; 3]> {
-    let digits = value.strip_prefix('#').unwrap_or(value);
-    ensure!(
-        digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit()),
-        "accent must be #RRGGBB"
-    );
-    let n = u32::from_str_radix(digits, 16)?;
-    Ok([(n >> 16) as u8, (n >> 8) as u8, n as u8])
+    screen_engine::theme::parse_color(value).ok_or_else(|| anyhow::anyhow!("accent must be #RRGGBB"))
 }
 
-pub fn readable_accent(rgb: [u8; 3], dark: bool) -> [u8; 3] {
-    // The exact chosen color is kept for swatches; text gets >= 4.5:1 contrast.
-    let bg = if dark { [39, 52, 69] } else { [255, 255, 255] };
-    let mut color = rgb;
-    for _ in 0..32 {
-        if contrast(color, bg) >= 4.5 {
-            break;
-        }
-        color = color.map(|v| {
-            if dark {
-                v.saturating_add(8)
-            } else {
-                v.saturating_sub(8)
-            }
-        });
-    }
-    color
-}
-
-fn contrast(a: [u8; 3], b: [u8; 3]) -> f32 {
-    fn luminance(rgb: [u8; 3]) -> f32 {
-        let c = rgb.map(|v| {
-            let n = v as f32 / 255.;
-            if n <= 0.04045 {
-                n / 12.92
-            } else {
-                ((n + 0.055) / 1.055).powf(2.4)
-            }
-        });
-        0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-    }
-    let x = luminance(a);
-    let y = luminance(b);
-    (x.max(y) + 0.05) / (x.min(y) + 0.05)
-}
-
-pub fn button_ink(rgb: [u8; 3]) -> [u8; 3] {
-    if contrast(rgb, [255, 255, 255]) >= contrast(rgb, [0, 0, 0]) {
-        [255, 255, 255]
-    } else {
-        [0, 0, 0]
-    }
-}
+#[cfg(test)]
+use screen_engine::theme::{button_ink, contrast, readable_accent};
 
 #[cfg(test)]
 mod tests {

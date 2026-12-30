@@ -75,6 +75,19 @@ def capabilities(manifest):
         raise ValueError('Unreviewed capability change')
 
 
+def registry(path):
+    rows = json.loads(path.read_bytes())
+    catalog = inventory()
+    if (not isinstance(rows, list) or len(rows) != len(catalog)
+            or any(not isinstance(r, dict) or not isinstance(r.get('id'), str) for r in rows)
+            or {r['id']: r.get('category') for r in rows} != catalog):
+        raise ValueError('Page registry and screen catalog disagree')
+    digest = sha(json.dumps(rows, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode())
+    if digest != baseline()['registry_v1']:
+        raise ValueError('Unreviewed page contract change')
+    return digest
+
+
 def git(*args):
     return subprocess.check_output(['git', *args], cwd=ROOT)
 

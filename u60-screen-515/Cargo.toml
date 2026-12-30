@@ -19,9 +19,12 @@ strip = true
 [features]
 default = ["desktop"]
 desktop = ["slint/backend-winit"]
-device = ["hal-device/linux", "dep:signal-hook"]
+device = ["native-rgb565"]
+device-hal = ["hal-device/linux", "dep:signal-hook"]
+native-rgb565 = ["device-hal"]
 
 [dependencies]
+screen-engine = { path = "../screen-engine" }
 adapter-firmware = { path = "../adapter-firmware" }
 hal-device = { path = "../hal-device" }
 bytemuck = "1"

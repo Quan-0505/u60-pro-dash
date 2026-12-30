@@ -127,6 +127,12 @@ impl Default for Controller {
 }
 impl Controller {
     pub fn preview(&mut self, id: &str) -> bool {
+        use screen_engine::registry::Page as _;
+        if !super::registry::PAGES.get(id).is_some_and(|p| {
+            p.access(Mock::CAPABILITIES) == adapter_firmware::Access::Simulated
+        }) {
+            return false;
+        }
         let Some(samples) = super::demo::timeline(id) else {
             return false;
         };

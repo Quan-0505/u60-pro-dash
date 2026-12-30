@@ -15,9 +15,12 @@ from checks import BASE, KIT, PY, ROOT, SCREEN, sha
 
 TARGET = 'aarch64-unknown-linux-musl'
 LOCK = ['--offline', '--locked']
-SHARED = ('core-protocol', 'hal-device', 'adapter-firmware')
-LAYERS = [('hal-device', 11, ['--all-features']), ('adapter-firmware', 16, [])]
-DEVICE = [*LOCK, '--release', '--no-default-features', '--features', 'device', '--target', TARGET]
+SHARED = ('core-protocol', 'hal-device', 'adapter-firmware', 'screen-engine')
+LAYERS = [('hal-device', 11, ['--all-features']), ('adapter-firmware', 16, []),
+          ('screen-engine', 21, [])]
+ARM_SCREEN = [*LOCK, '--release', '--no-default-features', '--target', TARGET, '--features']
+DEVICE = [*ARM_SCREEN, 'device']
+PORTABLE = [*ARM_SCREEN, 'device-hal']
 PHASE3_CASES = {
     'device::display::tests::mock_panel_handoff_redraws_every_pixel_after_fast_path',
     'features::controller::tests::capability_loss_after_confirmation_never_dispatches_a_write',
@@ -29,6 +32,19 @@ PHASE3_CASES = {
     'features::firmware_tests::partial_vpn_and_dual_stc_endpoint_transitions',
     'features::firmware_tests::extension_and_legacy_forms_cannot_write_each_others_payloads',
     'features::firmware_tests::domain_delete_rechecks_the_reviewed_rules_and_switch_in_one_request',
+}
+PHASE4_CASES = {
+    'features::registry::tests::home_wifi_remains_a_private_read_only_poller',
+    'features::registry::tests::all_page_contracts_match_the_catalog_and_firmware',
+    'features::registry::tests::only_registered_handlers_can_prepare_requests',
+    'app::engine_tests::every_catalog_route_returns_through_its_own_parents',
+    'app::engine_tests::locked_modal_and_sleep_callbacks_do_not_reach_page_commands',
+    'app::engine_tests::backend_keeps_slint_for_modals_and_resets_after_fallback',
+    'app::engine_tests::native_shade_roundtrips_all_routes_and_preserves_a_selected_detail',
+}
+NATIVE_CASES = {
+    'vantage::tests::arm64_panel_and_real_slint_gestures',
+    'app::engine_tests::native_shade_roundtrips_all_routes_and_preserves_a_selected_detail',
 }
 IGNORED = {
     'bearer::tests::real_log',
@@ -115,9 +131,11 @@ def host(m9, lab):
         result[label + '_web'] = 'pass'
         result[label] = rust(label, ['cargo', 'test', *LOCK, '--workspace', *excluded, '--', '--test-threads=2'],
                              folder, 1272 if folder == ROOT else 1320, IGNORED)
-    for label, path in [('screen515', SCREEN), ('m9_screen', m9 / 'u60-screen')]:
-        result[label] = rust(label, ['cargo', 'test', *LOCK, '--', '--test-threads=1'],
-                             path, 104 if label == 'screen515' else 87)
+    host_screen = ['cargo', 'test', *LOCK, '--', '--test-threads=1']
+    registry = m9.parent / 'pages-host.json'
+    result['screen515'] = rust('screen515', host_screen, SCREEN, 110, U60_PAGE_INVENTORY=str(registry))
+    result['registry_v1'] = checks.registry(registry)
+    result['m9_screen'] = rust('m9_screen', host_screen, m9 / 'u60-screen', 87)
     for name, count in [('insight', 17), ('peers', 1), ('watch', 1), ('mirror', 10)]:
         result[name] = rust(name, ['cargo', 'test', *LOCK], m9 / 'observer' / name, count)
     run(['rustc', '--edition', '2021', '--test', 'observer/mesh/decision.rs', '-o', 'mesh-tests'], m9)
@@ -149,7 +167,7 @@ def host(m9, lab):
     return result
 
 
-def native(sdk):
+def configure_sdk(sdk, *, native):
     if sdk:
         os.environ['U60_SDK'] = str(sdk.resolve())
         os.environ.pop('STAGING_DIR', None)
@@ -166,7 +184,8 @@ def native(sdk):
                       CC_aarch64_unknown_linux_musl=prefix + 'gcc',
                       AR_aarch64_unknown_linux_musl=prefix + 'ar')
     os.environ['PATH'] = str(tools[0]) + os.pathsep + os.environ['PATH']
-    run(['bash', 'native/build.sh'], SCREEN)
+    if native:
+        run(['bash', 'native/build.sh'], SCREEN)
     return prefix
 
 
@@ -238,6 +257,18 @@ def screen_workspace(screen):
         yield stage
 
 
+def check_backend(messages, artifact, native):
+    scripts = [msg for msg in messages if msg.get('reason') == 'build-script-executed'
+               and msg.get('package_id') == artifact['package_id']]
+    features = set(artifact['features'])
+    if len(scripts) != 1 or 'device-hal' not in features or ('native-rgb565' in features) != native:
+        raise ValueError('Wrong screen backend or unverified build script')
+    script = scripts[0]
+    expected = ['static=vantage', 'static=freetype', 'static=z'] if native else []
+    if ('u60_native' in script['cfgs']) != native or script['linked_libs'] != expected:
+        raise ValueError('Unexpected artwork linkage')
+
+
 def executable(command, folder=SCREEN, target='u60-screen'):
     # Never pick a stale binary by glob or timestamp.
     env = os.environ.copy()
@@ -250,33 +281,40 @@ def executable(command, folder=SCREEN, target='u60-screen'):
         proc = subprocess.run(['cargo', command[0], *flags,
                                '--message-format=json-render-diagnostics', *command[1:]],
                               cwd=folder, env=env, stdout=subprocess.PIPE, check=True, timeout=3600)
-        artifacts = [item for item in map(json.loads, proc.stdout.splitlines())
-                     if item.get('reason') == 'compiler-artifact']
+        messages = list(map(json.loads, proc.stdout.splitlines()))
+        artifacts = [item for item in messages if item.get('reason') == 'compiler-artifact']
         if stage:
             for name in SHARED:
                 manifests = {Path(item['manifest_path']) for item in artifacts
                              if item['target']['name'] == name.replace('-', '_')}
                 if manifests != {stage / name / 'Cargo.toml'}:
                     raise ValueError(f'Unexpected shared dependency: {name}')
-    files = [item['executable'] for item in artifacts
-             if item.get('executable') and item['target']['name'] == target]
-    if len(files) != 1 or not Path(files[0]).is_file():
+    outputs = [item for item in artifacts if item.get('executable') and item['target']['name'] == target]
+    if len(outputs) != 1 or not Path(outputs[0]['executable']).is_file():
         raise ValueError(f'Expected exactly one Cargo artifact for {target}')
-    return Path(files[0])
+    if device:
+        check_backend(messages, outputs[0], 'device' in command or 'native-rgb565' in command)
+    return Path(outputs[0]['executable'])
 
 
-def check_tests(output):
+def check_tests(output, native=True):
     required = set((BASE / 'arm64.txt').read_text(encoding='utf8').splitlines())
     names = {line[:-6] for line in output.splitlines() if line.endswith(': test')}
-    missing = (required | PHASE3_CASES) - names
+    expected = required | PHASE3_CASES | PHASE4_CASES
+    if not native:
+        expected -= NATIVE_CASES
+        if NATIVE_CASES & names:
+            raise ValueError('Unexpected native tests in the Slint-only suite')
+    missing = expected - names
     if len(required) != 99 or missing:
         raise ValueError(f'Missing ARM64 tests: {sorted(missing)}')
-    return len(names)
+    return names
 
 
-def check_frames(folder, manifest='frames.sha256', pattern='*.png', minimum=120):
+def check_frames(folder, manifest='frames.sha256', pattern='*.png', minimum=120, prefix=''):
     expected = {name: digest for digest, name in
-                (row.split('  ', 1) for row in (BASE / manifest).read_text().splitlines())}
+                (row.split('  ', 1) for row in (BASE / manifest).read_text().splitlines())
+                if name.startswith(prefix)}
     actual = {f.relative_to(folder).as_posix(): sha(f.read_bytes()) for f in folder.rglob(pattern)}
     bad = [name for name in expected.keys() | actual.keys() if expected.get(name) != actual.get(name)]
     if len(expected) < minimum or bad:
@@ -302,28 +340,40 @@ def arm(prefix, out):
         suite = executable(['test', *LOCK, '--release', '--target', TARGET, '-p', name,
                             *features, '--lib', '--no-run'], ROOT, name.replace('-', '_'))
         layers[name] = rust('ARM64 ' + name, [*qemu, suite, '--test-threads=1'], ROOT, minimum)
-    tests = executable(['test', *DEVICE, '--no-run'])
-    count = check_tests(run([*qemu, tests, '--list']))
-    result = {'arm64': rust('ARM64', [*qemu, tests, '--test-threads=1'], SCREEN, count),
-              'protocol_arm64': protocol_count, 'layers_arm64': layers, 'rgb': scenes_count}
+    result = {'protocol_arm64': protocol_count, 'layers_arm64': layers, 'rgb': scenes_count}
+    suites = {}
+    for label, options in [('arm64', DEVICE), ('arm64_slint', PORTABLE)]:
+        tests = executable(['test', *options, '--no-run'])
+        suites[label] = check_tests(run([*qemu, tests, '--list']), native=options == DEVICE)
+        registry = out / f'pages-{label}.json'
+        result[label] = rust(label, [*qemu, tests, '--test-threads=1'], SCREEN, len(suites[label]),
+                             U60_PAGE_INVENTORY=str(registry))
+        result[label + '_registry_v1'] = checks.registry(registry)
+    if suites['arm64'] - NATIVE_CASES != suites['arm64_slint']:
+        raise ValueError('Unexpected coverage difference between the two screen backends')
     clock = out / 'clock.o'
     run([prefix + 'gcc', '-std=c11', '-Werror', '-c', KIT / 'clock.c', '-o', clock])
-    capture = executable(['rustc', '--tests', *DEVICE, '--', '-C', f'link-arg={clock}',
-                          '-C', 'link-arg=-Wl,--wrap=time', '-C', 'link-arg=-Wl,--wrap=clock_gettime'])
-    frames = out / 'frames'
-    (frames / 'native').mkdir(parents=True)
-    (frames / 'slint').mkdir()
-    rust('frames', [*qemu, capture, '--exact', 'tests::native_pages_touch_themes_sleep_and_rotation',
-                    'vantage::tests::arm64_panel_and_real_slint_gestures', '--test-threads=1'],
-         SCREEN, 2, U60_TEST_FRAMES=str(frames / 'native'), U60_SCREEN_TEST_IMAGES=str(frames / 'slint'),
-         TZ='UTC')
-    result['frames'] = check_frames(frames)
-    print(f"OK {result['frames']} frames and {scenes_count} RGB/RGB565 scenes")
+    # Both builds must reproduce the same Slint images, even when no C objects are linked.
+    for options, name in [(DEVICE, 'frames'), (PORTABLE, 'slint_frames')]:
+        capture = executable(['rustc', '--tests', *options, '--', '-C', f'link-arg={clock}',
+                              '-C', 'link-arg=-Wl,--wrap=time', '-C', 'link-arg=-Wl,--wrap=clock_gettime'])
+        frames = out / name
+        (frames / 'slint').mkdir(parents=True)
+        cases = ['tests::native_pages_touch_themes_sleep_and_rotation']
+        env = {'U60_SCREEN_TEST_IMAGES': str(frames / 'slint'), 'TZ': 'UTC'}
+        if options == DEVICE:
+            cases.append('vantage::tests::arm64_panel_and_real_slint_gestures')
+            (frames / 'native').mkdir()
+            env['U60_TEST_FRAMES'] = str(frames / 'native')
+        rust(name, [*qemu, capture, '--exact', *cases, '--test-threads=1'], SCREEN, len(cases), **env)
+        result[name] = check_frames(frames) if options == DEVICE else check_frames(
+            frames, minimum=109, prefix='slint/')
+        print(f'OK {result[name]} {name} match the pinned images')
     return result
 
 
-def release():
-    binary = executable(['build', *DEVICE])
+def release(*, native):
+    binary = executable(['build', *(DEVICE if native else PORTABLE)])
     data = binary.read_bytes()
     for root, virtual in build_paths():
         if str(root) != virtual and os.fsencode(root) + b'/' in data:

@@ -1,69 +1,14 @@
-// Display adapter for the native 5.15 Slint application.
-// Only existing authenticated samples and non-sensitive presentation fields enter the C renderer.
-use crate::{Palette,Screen,agent::Snapshot};
+//! Map authenticated samples to the screen artwork and Slint properties.
+use crate::{Palette,Screen,agent::Snapshot,backend::{Backend,Frame,paint,paint_rgb565}};
 use core_protocol::telemetry::{RadioState, aggregate_carriers};
+use screen_engine::{
+    compositor::{FastCompositor, View, rgb8_to_565},
+    gesture::{Animation, Deck, Motion, HOME, LOCK, SHADE},
+    theme::wallpaper,
+};
+pub use screen_engine::compositor::FastResult;
 use slint::{ComponentHandle,Image,Rgb8Pixel,SharedPixelBuffer};
 use std::time::{Duration,Instant};
-include!("frame.rs");
-
-const HOME:i32=1;
-const LOCK:i32=3;
-const SHADE:i32=4;
-#[derive(Debug,PartialEq)]
-pub enum Action {
-    Ignore, Page(i32), Open(&'static str), Classic, Theme, Wallpaper,
-    Brightness(i32), WifiCode, WifiKey, WifiBand,
-}
-/// Decode a *completed* gesture, never execute commands on press or cancel.
-pub fn action(page:i32,x:i32,y:i32,dx:i32,dy:i32)->Action {
-    use Action::*;
-    if !matches!(page,0..=2|4) || !(0..320).contains(&x) || !(0..480).contains(&y) { return Ignore; }
-    let (ax,ay)=(dx.unsigned_abs(),dy.unsigned_abs());
-    if page==SHADE {
-        if dy<=-45 && ay>ax {return Page(HOME);}
-        if (96..=146).contains(&y) && ay<28 {
-            return Brightness((10 + (x.saturating_add(dx).clamp(46,256)-46)*90/210).clamp(10,100));
-        }
-        if ax>17 || ay>17 {return Ignore;}
-        return match y {
-            32..=90=>match x {
-                10..=66=>Open("mobile-data"),71..=127=>Open("quick-controls"),
-                132..=188=>Open("usb"),193..=249=>Theme,254..=310=>Open("screen-prefs"),_=>Ignore
-            },
-            185..=248=>Open("proxy-groups"),
-            253..=316=>Open("tailscale-network"),
-            321..=384=>Wallpaper,
-            389..=452 if x<160=>Open("manage"),
-            389..=452=>Classic,
-            453.. =>Page(HOME),_=>Ignore
-        }
-    }
-    if y<76 && dy>=45 && ay>ax {return Page(SHADE);}
-    if ax>=45 && ax>ay {return Page((page+if dx<0{1}else{2})%3);}
-    if dy<=-65 && ay>ax {return Open("manage");}
-    if ax>17 || ay>17 {return Ignore;}
-    if y<28 {return Page(SHADE);}
-    if y>=456 {return Page(if x<145 {0} else if x>175 {2} else {1});}
-    match page {
-        HOME=>match y {
-            34..=124=>Page(0),132..=250=>Open("traffic"),
-            258..=338 if x<160=>Open("usage"),258..=338=>Open("clients"),
-            346..=454=>Open("battery-details"),_=>Ignore
-        },
-        0=>match y {
-            34..=141=>Open("signal-live"),150..=208 if x<110=>Open("neighbors"),
-            150..=208 if x<210=>Open("nr-bands"),150..=208=>Open("quick-controls"),
-            216..=279=>Open("carriers"),288..=351=>Open("mobile"),
-            360..=423=>Open("tailscale-network"),_=>Ignore
-        },
-        2=>match y {
-            66..=213 if x<128=>WifiCode,130..=159=>WifiKey,
-            160..=208=>WifiBand,66..=213=>Open("wifi-master"),
-            222..=286=>Open("clients"),294..=358=>Open("wifi"),366..=430=>Open("guest"),_=>Ignore
-        },
-        _=>Ignore
-    }
-}
 
 fn text<const N:usize>(dst:&mut [u8;N],value:&str) {
     dst.fill(0);
@@ -72,31 +17,6 @@ fn text<const N:usize>(dst:&mut [u8;N],value:&str) {
         if i+c.len_utf8()>=N {break;}
         i+=c.encode_utf8(&mut dst[i..]).len();
     }
-}
-
-#[cfg(all(target_arch="aarch64",feature="device"))]
-fn paint(p:&Frame)->Option<Image>{
-    let mut pixels=SharedPixelBuffer::<Rgb8Pixel>::new(320,480);
-    let buf=pixels.make_mut_bytes();
-    // SAFETY: schema.py emits both ABI definitions with size assertions. Only the UI
-    // event loop calls this function. C bounds-checks and retains neither pointer.
-    let result=unsafe {u60_render(p,std::mem::size_of::<Frame>(),buf.as_mut_ptr(),buf.len())};
-    (result==0).then(||Image::from_rgb8(pixels))
-}
-#[cfg(all(target_arch="aarch64",feature="device"))]
-fn paint_rgb565(p:&Frame)->Option<Vec<u16>>{
-    let mut raw=vec![0u16;320*480];
-    let result=unsafe {u60_render_rgb565(p,std::mem::size_of::<Frame>(),raw.as_mut_ptr(),raw.len())};
-    (result==0).then_some(raw)
-}
-#[cfg(not(all(target_arch="aarch64",feature="device")))]
-fn paint(_: &Frame)->Option<Image>{None}
-#[cfg(not(all(target_arch="aarch64",feature="device")))]
-fn paint_rgb565(_: &Frame)->Option<Vec<u16>>{None}
-
-#[inline]
-fn rgb8_to_565(r: u8, g: u8, b: u8) -> u16 {
-    (((r as u16) >> 3) << 11) | (((g as u16) >> 2) << 5) | ((b as u16) >> 3)
 }
 
 fn image_from_rgb565(raw: &[u16]) -> Image {
@@ -108,15 +28,6 @@ fn image_from_rgb565(raw: &[u16]) -> Image {
         dst[3 * i + 2] = (((v & 31) as u32 * 255 + 15) / 31) as u8;
     }
     Image::from_rgb8(pixels)
-}
-
-fn rotate_180_565(src: &[u16]) -> Vec<u16> {
-    let n = 320 * 480;
-    let mut rot = vec![0u16; n];
-    for i in 0..n {
-        rot[n - 1 - i] = src[i];
-    }
-    rot
 }
 
 fn bake_wifi_qr_565(raw: &mut [u16], qr: &Image, dark: bool) {
@@ -155,139 +66,6 @@ fn bake_wifi_qr_565(raw: &mut [u16], qr: &Image, dark: bool) {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FastResult {
-    Skipped,
-    Unchanged,
-    Updated(usize, usize),
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct FastSig {
-    mode: u8, // 0=carousel, 1=shade, 2=lock
-    hp: i32,
-    param: i32,
-    epochs: [u64; 5],
-}
-
-#[inline]
-fn write_u16_slice(dst: &mut [u8], dst_px: usize, src: &[u16]) {
-    #[cfg(target_endian = "little")]
-    {
-        let bytes = src.len() * 2;
-        // SAFETY: u16 slice has valid alignment and contiguous LE representation on ARM64.
-        let s = unsafe { std::slice::from_raw_parts(src.as_ptr().cast::<u8>(), bytes) };
-        let off = dst_px * 2;
-        dst[off..off + bytes].copy_from_slice(s);
-    }
-    #[cfg(not(target_endian = "little"))]
-    {
-        for (i, &px) in src.iter().enumerate() {
-            let off = (dst_px + i) * 2;
-            dst[off..off + 2].copy_from_slice(&px.to_le_bytes());
-        }
-    }
-}
-
-/// Pure RGB565 180°-rotated direct compositor (zero Slint overdraw, zero RGB888 conversion).
-/// Returns inclusive-start / exclusive-end physical row range `(y1, y2)` written into `dst`.
-pub fn compose_carousel_rot180(
-    dst: &mut [u8],
-    cur_rot: &[u16],
-    left_rot: &[u16],
-    right_rot: &[u16],
-    dx: i32,
-) -> (usize, usize) {
-    const W: usize = 320;
-    const H: usize = 480;
-    let dx = dx.clamp(-(W as i32 - 1), W as i32 - 1);
-    if dx == 0 {
-        write_u16_slice(dst, 0, cur_rot);
-        return (0, H);
-    }
-    if dx > 0 {
-        let d = dx as usize;
-        let keep = W - d;
-        for py in 0..H {
-            let row = py * W;
-            write_u16_slice(dst, row, &cur_rot[row + d..row + W]);
-            write_u16_slice(dst, row + keep, &left_rot[row..row + d]);
-        }
-    } else {
-        let k = (-dx) as usize;
-        let keep = W - k;
-        for py in 0..H {
-            let row = py * W;
-            write_u16_slice(dst, row, &right_rot[row + keep..row + W]);
-            write_u16_slice(dst, row + k, &cur_rot[row..row + keep]);
-        }
-    }
-    (0, H)
-}
-
-/// Vertical sheet (pull-down shade or swipe-up cover) in 180°-rotated physical buffer.
-/// `top_rot` occupies logical `0..split`; `base_rot` occupies logical `split..480`.
-pub fn compose_sheet_rot180(
-    dst: &mut [u8],
-    base_rot: Option<&[u16]>,
-    top_rot: &[u16],
-    offset_y: i32,
-    prev_split: Option<usize>,
-    divider: u16,
-) -> (usize, usize, usize) {
-    const W: usize = 320;
-    const H: usize = 480;
-    if offset_y > 0 {
-        // Subtle downward overscroll bounce on lock screen (1..16px).
-        let d = (offset_y as usize).min(16);
-        let remain = H - d;
-        write_u16_slice(dst, 0, &top_rot[d * W..H * W]);
-        let top_row = &top_rot[(H - 1) * W..H * W];
-        for py in remain..H {
-            write_u16_slice(dst, py * W, top_row);
-        }
-        return (0, H, H);
-    }
-    let split = (H as i32 + offset_y).clamp(0, H as i32) as usize;
-    let phys_cut = H - split; // physical [0..phys_cut] is base, [phys_cut..H] is top
-    let dirty_y1 = match prev_split {
-        Some(ps) => H - split.max(ps),
-        None => 0,
-    };
-    if phys_cut > dirty_y1 {
-        let start = dirty_y1 * W;
-        let end = phys_cut * W;
-        if let Some(base) = base_rot {
-            write_u16_slice(dst, start, &base[start..end]);
-        } else {
-            dst[start * 2..end * 2].fill(0);
-        }
-    }
-    if split > 0 {
-        write_u16_slice(dst, phys_cut * W, &top_rot[0..split * W]);
-        if split < H && split > 2 {
-            // Crisp 2px edge divider on the leading edge of the moving sheet.
-            let line = [divider; W];
-            write_u16_slice(dst, phys_cut * W, &line);
-            write_u16_slice(dst, (phys_cut + 1) * W, &line);
-        }
-    }
-    let y1 = dirty_y1.min(H.saturating_sub(1));
-    (y1, H, split)
-}
-
-#[cfg(all(target_arch="aarch64",feature="device"))]
-fn paint_bar(p:&Frame)->Option<Image>{
-    let mut raw=vec![0u8;320*480*3];
-    let result=unsafe {u60_render(p,std::mem::size_of::<Frame>(),raw.as_mut_ptr(),raw.len())};
-    if result!=0 { return None; }
-    let mut bar=SharedPixelBuffer::<Rgb8Pixel>::new(320,28);
-    bar.make_mut_bytes().copy_from_slice(&raw[..320*28*3]);
-    Some(Image::from_rgb8(bar))
-}
-#[cfg(not(all(target_arch="aarch64",feature="device")))]
-fn paint_bar(_: &Frame)->Option<Image>{None}
-
 const NIGHT_FILE:&str="/data/u60-screen-515/night-theme";
 fn load_night()->i32 {
     std::fs::read_to_string(NIGHT_FILE)
@@ -310,11 +88,7 @@ pub struct Panel {
     last: Option<Frame>,
     cached: [Option<Frame>; 5],
     stamps: [String; 5],
-    fb_rot: [Option<Vec<u16>>; 5],
-    fb_epoch: [u64; 5],
-    next_epoch: u64,
-    fast_sig: Option<FastSig>,
-    fast_prev_split: Option<usize>,
+    compositor: Backend,
     bar_sig: String,
     wp_theme: i32,
     rx: [i32; 48],
@@ -329,7 +103,7 @@ pub struct Panel {
     perf_count: u32,
     failed: bool,
     pub night: i32,
-    pub page: i32,
+    pub deck: Deck,
 }
 impl Default for Panel {
     fn default() -> Self {
@@ -337,11 +111,7 @@ impl Default for Panel {
             last: None,
             cached: [None, None, None, None, None],
             stamps: Default::default(),
-            fb_rot: [None, None, None, None, None],
-            fb_epoch: [0; 5],
-            next_epoch: 1,
-            fast_sig: None,
-            fast_prev_split: None,
+            compositor: Backend::default(),
             bar_sig: String::new(),
             wp_theme: -1,
             rx: [0; 48],
@@ -356,7 +126,7 @@ impl Default for Panel {
             perf_count: 0,
             failed: false,
             night: load_night(),
-            page: HOME,
+            deck: Deck::default(),
         }
     }
 }
@@ -388,56 +158,6 @@ fn slot_frame(base: &Frame, slot: usize) -> Frame {
     f
 }
 
-fn damp_snappy(cur: f32, target: f32, alpha: f32, min_step: f32) -> (f32, bool) {
-    let diff = target - cur;
-    if diff.abs() <= 1.2 {
-        (target, false)
-    } else {
-        let step = diff * alpha;
-        let step = if step.abs() < min_step {
-            min_step.min(diff.abs()).copysign(diff)
-        } else {
-            step
-        };
-        let next = cur + step;
-        if (target - next).abs() <= 1.2 || (target - next).signum() != diff.signum() {
-            (target, false)
-        } else {
-            (next, true)
-        }
-    }
-}
-
-fn step_sheet_739(cur: f32, target: f32, fscale: f32) -> (f32, bool) {
-    // Matches 7.3.9 ui_main.c brisk ~110ms slide-in / slide-out and crisp spring-back.
-    if (target - cur).abs() <= 1.5 {
-        return (target, false);
-    }
-    if target < -10.0 {
-        let prog = (-cur / 480.0).clamp(0.0, 1.0);
-        let next = cur - (68.0 + prog * 34.0) * fscale;
-        if next <= target + 8.0 {
-            (target, false)
-        } else {
-            (next, true)
-        }
-    } else {
-        let dist = target - cur;
-        let next = if dist.abs() > 160.0 {
-            let prog = ((cur + 480.0) / 480.0).clamp(0.0, 1.0);
-            cur + (68.0 + prog * 34.0) * fscale
-        } else {
-            let step = (dist * 0.44).abs().max(22.0).min(dist.abs()) * fscale;
-            cur + step.min(dist.abs()).copysign(dist)
-        };
-        if (target - next).abs() <= 1.5 || (target - next).signum() != dist.signum() {
-            (target, false)
-        } else {
-            (next, true)
-        }
-    }
-}
-
 impl Panel {
     pub fn step_anim(&mut self, ui: &Screen) {
         let now = Instant::now();
@@ -450,15 +170,12 @@ impl Panel {
             .anim_at
             .replace(now)
             .map(|t| now.saturating_duration_since(t).as_secs_f32())
-            .unwrap_or(1.0 / 60.0)
-            .clamp(0.004, 0.034);
-        let fscale = dt / 0.016;
-        let alpha_page = 1.0 - (-dt * 26.0).exp();
-        let alpha_sub = 1.0 - (-dt * 28.0).exp();
+            .unwrap_or(1.0 / 60.0);
+        let step = Animation::new(dt);
         let mut active = false;
 
         if !ui.get_vantage_dragging() {
-            let (v, a) = damp_snappy(ui.get_vantage_page_x(), 0.0, alpha_page, 10.0 * fscale);
+            let (v, a) = step.carousel(ui.get_vantage_page_x());
             if (v - ui.get_vantage_page_x()).abs() > 0.01 {
                 ui.set_vantage_page_x(v);
             }
@@ -466,7 +183,7 @@ impl Panel {
         }
         if !ui.get_vantage_shade_dragging() {
             let tgt = ui.get_vantage_shade_target();
-            let (v, a) = step_sheet_739(ui.get_vantage_shade_y(), tgt, fscale);
+            let (v, a) = step.sheet(ui.get_vantage_shade_y(), tgt);
             if (v - ui.get_vantage_shade_y()).abs() > 0.01 {
                 ui.set_vantage_shade_y(v);
             }
@@ -474,7 +191,7 @@ impl Panel {
         }
         if !ui.get_vantage_lock_dragging() {
             let tgt = ui.get_vantage_lock_target();
-            let (v, a) = step_sheet_739(ui.get_vantage_lock_y(), tgt, fscale);
+            let (v, a) = step.sheet(ui.get_vantage_lock_y(), tgt);
             if (v - ui.get_vantage_lock_y()).abs() > 0.01 {
                 ui.set_vantage_lock_y(v);
             }
@@ -482,7 +199,7 @@ impl Panel {
         }
         if !ui.get_vantage_sub_dragging() {
             let tgt = ui.get_vantage_sub_target();
-            let (v, a) = damp_snappy(ui.get_vantage_sub_x(), tgt, alpha_sub, 8.0 * fscale);
+            let (v, a) = step.subpage(ui.get_vantage_sub_x(), tgt);
             if (v - ui.get_vantage_sub_x()).abs() > 0.01 {
                 ui.set_vantage_sub_x(v);
             }
@@ -521,114 +238,52 @@ impl Panel {
         }
     }
     pub fn compose_fast(&mut self, ui: &Screen, dst: &mut [u8], pitch: usize, rotate: bool) -> FastResult {
-        if !rotate
-            || pitch != 320 * 2
-            || dst.len() < 320 * 480 * 2
-            || !ui.get_vantage_ready()
-            || ui.get_vantage_classic()
-            || ui.get_asleep()
-            || ui.get_pin_visible()
-            || ui.get_wifi_expanded()
-            || ui.get_choice_visible()
-            || ui.get_confirm_visible()
-            || ui.get_editor_visible()
-            || ui.get_power_menu_visible()
-            || !ui.get_message().is_empty()
-        {
-            self.fast_sig = None;
-            self.fast_prev_split = None;
-            return FastResult::Skipped;
-        }
-        let locked_layer = ui.get_locked() || ui.get_vantage_lock_y() > -479.0;
-        if !locked_layer && ui.get_view() != 0 {
-            self.fast_sig = None;
-            self.fast_prev_split = None;
-            return FastResult::Skipped;
-        }
-        let hp = ui.get_vantage_home_page().clamp(0, 2);
-        let dx = ui.get_vantage_page_x().round() as i32;
-        let shade_y = ui.get_vantage_shade_y().round() as i32;
-        let lock_y = ui.get_vantage_lock_y().round() as i32;
-        // Fall back to Slint when plain-text Wi-Fi password overlay is visibly on screen.
-        if !locked_layer
-            && ui.get_home_wifi_revealed()
-            && ui.get_home_wifi_ready()
-            && shade_y < 0
-            && (hp == 2 || dx != 0)
-        {
-            self.fast_sig = None;
-            self.fast_prev_split = None;
-            return FastResult::Skipped;
-        }
-        let (mode, param) = if locked_layer {
-            (2u8, lock_y)
-        } else if ui.get_vantage_page() == SHADE || shade_y > -479 {
-            (1u8, shade_y)
-        } else {
-            (0u8, dx)
-        };
-        let sig = FastSig {
-            mode,
-            hp,
-            param,
-            epochs: self.fb_epoch,
-        };
-        if self.fast_sig == Some(sig) {
-            return FastResult::Unchanged;
-        }
-        let divider = if ui.global::<Palette>().get_dark() {
-            rgb8_to_565(0x3a, 0x4b, 0x66)
-        } else {
-            rgb8_to_565(0xb8, 0xc7, 0xdc)
-        };
-        let prev_same_sheet = self.fast_sig.is_some_and(|p| {
-            p.mode == mode && p.hp == hp && p.epochs == self.fb_epoch
-        });
-        let (y1, y2) = match mode {
-            2 => {
-                let Some(lock_rot) = self.fb_rot[LOCK as usize].as_deref() else {
-                    self.fast_sig = None;
-                    return FastResult::Skipped;
-                };
-                let base = if ui.get_pin_enabled() && ui.get_locked() {
-                    None
-                } else {
-                    self.fb_rot[HOME as usize].as_deref()
-                };
-                let prev = if prev_same_sheet { self.fast_prev_split } else { None };
-                let (y1, y2, sp) = compose_sheet_rot180(dst, base, lock_rot, lock_y, prev, divider);
-                self.fast_prev_split = Some(sp);
-                (y1, y2)
-            }
-            1 => {
-                let Some(shade_rot) = self.fb_rot[SHADE as usize].as_deref() else {
-                    self.fast_sig = None;
-                    return FastResult::Skipped;
-                };
-                let base = self.fb_rot[hp as usize].as_deref();
-                let prev = if prev_same_sheet { self.fast_prev_split } else { None };
-                let (y1, y2, sp) = compose_sheet_rot180(dst, base, shade_rot, shade_y, prev, divider);
-                self.fast_prev_split = Some(sp);
-                (y1, y2)
-            }
-            _ => {
-                let left = ((hp + 2) % 3) as usize;
-                let right = ((hp + 1) % 3) as usize;
-                let (Some(cur), Some(l), Some(r)) = (
-                    self.fb_rot[hp as usize].as_deref(),
-                    self.fb_rot[left].as_deref(),
-                    self.fb_rot[right].as_deref(),
-                ) else {
-                    self.fast_sig = None;
-                    return FastResult::Skipped;
-                };
-                self.fast_prev_split = None;
-                compose_carousel_rot180(dst, cur, l, r, dx)
-            }
-        };
-        self.fast_sig = Some(sig);
-        FastResult::Updated(y1, y2)
+        let scene = View {
+            layers: ui.layers(),
+            ready: ui.get_vantage_ready(),
+            classic: ui.get_vantage_classic(),
+            subpage: ui.get_view() != 0,
+            home: ui.get_vantage_home_page(),
+            dx: ui.get_vantage_page_x(),
+            shade: ui.get_vantage_page() == SHADE,
+            shade_y: ui.get_vantage_shade_y(),
+            lock_y: ui.get_vantage_lock_y(),
+            pin_enabled: ui.get_pin_enabled(),
+            password_visible: ui.get_home_wifi_revealed() && ui.get_home_wifi_ready(),
+            dark: ui.global::<Palette>().get_dark(),
+        }.scene();
+        self.compositor.compose(scene, dst, pitch, rotate)
     }
+
+    pub fn select(&mut self, ui: &Screen, page: i32, locked: bool) {
+        let subpage = ui.get_view() != 0;
+        let motion = self.deck.select(page, subpage, ui.get_vantage_page_x());
+        match motion {
+            Motion::OpenShade => ui.set_vantage_shade_target(0.0),
+            Motion::CloseShade => ui.set_vantage_shade_target(-480.0),
+            Motion::Glide(x) => ui.set_vantage_page_x(x),
+            Motion::None => {}
+        }
+        if motion != Motion::None {
+            ui.set_vantage_animating(true);
+        }
+        if subpage {
+            ui.set_vantage_page(self.deck.page());
+            self.sync_subpage(ui);
+        } else {
+            ui.set_vantage_home_page(self.deck.home());
+            self.prepare_page(ui, locked);
+        }
+    }
+
+    pub fn follow_link(&mut self, ui: &Screen) {
+        if self.deck.follow_link(ui.get_view() != 0) {
+            ui.set_vantage_shade_y(-480.0);
+            ui.set_vantage_shade_target(-480.0);
+            ui.set_vantage_page(self.deck.page());
+        }
+    }
+
     pub fn paint_shade_brightness(&mut self, ui: &Screen, brightness: i32) {
         if self.failed || ui.get_vantage_classic() {
             return;
@@ -636,14 +291,10 @@ impl Panel {
         let Some(mut base) = self.last.clone() else {
             return;
         };
-        base.theme = if ui.global::<Palette>().get_dark() {
-            self.night.clamp(0, 2)
-        } else {
-            3
-        };
+        base.theme = wallpaper(ui.global::<Palette>().get_dark(),self.night);
         base.brightness = brightness.clamp(10, 100);
         let stamp = ui.get_lock_clock().to_string();
-        let _ = self.paint_slot(ui, &base, SHADE as usize, &stamp, self.page == SHADE);
+        let _ = self.paint_slot(ui, &base, SHADE as usize, &stamp, self.deck.page() == SHADE);
     }
     fn paint_slot(&mut self, ui: &Screen, base: &Frame, slot: usize, stamp: &str, primary: bool) -> bool {
         let f = slot_frame(base, slot);
@@ -658,7 +309,7 @@ impl Panel {
         } else {
             stamp.to_string()
         };
-        if self.cached[slot].as_ref() == Some(&f) && self.stamps[slot] == eff_stamp && self.fb_rot[slot].is_some() {
+        if self.cached[slot].as_ref() == Some(&f) && self.stamps[slot] == eff_stamp && self.compositor.cached(slot) {
             return true;
         }
         let Some(mut raw565) = paint_rgb565(&f) else {
@@ -668,9 +319,9 @@ impl Panel {
         if let Some(ref qr) = qr_img {
             bake_wifi_qr_565(&mut raw565, qr, ui.global::<Palette>().get_dark());
         }
-        self.fb_rot[slot] = Some(rotate_180_565(&raw565));
-        self.fb_epoch[slot] = self.next_epoch;
-        self.next_epoch = self.next_epoch.wrapping_add(1).max(1);
+        if !self.compositor.install(slot, raw565) {
+            return false;
+        }
         match slot {
             0 => ui.set_vantage_img_0(image.clone()),
             1 => ui.set_vantage_img_1(image.clone()),
@@ -697,7 +348,7 @@ impl Panel {
         }
     }
     pub fn sync_theme(&mut self,ui:&Screen) {
-        let theme=if ui.global::<Palette>().get_dark(){self.night.clamp(0,2)}else{3};
+        let theme=wallpaper(ui.global::<Palette>().get_dark(), self.night);
         let mode=!ui.get_vantage_classic() && (ui.get_vantage_ready() || self.last.is_some());
         let pal=ui.global::<Palette>();
         if pal.get_vantage_mode()!=mode { pal.set_vantage_mode(mode); }
@@ -711,27 +362,33 @@ impl Panel {
             }
         }
     }
-    pub fn sync_subpage(&mut self,ui:&Screen) {
+    fn sync_bar(&mut self, ui: &Screen, frame: &Frame) {
+        let active = (frame.rx[47] >= 1 || frame.tx[47] >= 1) as i32;
+        let signature = format!("{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+            ui.get_lock_clock(), frame.theme, frame.battery, frame.charging, frame.external,
+            frame.bypass, frame.rev_chg, frame.bars, frame.airplane, active);
+        if self.bar_sig == signature && ui.get_vantage_has_statusbar() {
+            return;
+        }
+        let mut bar = frame.clone();
+        bar.page = 6;
+        if let Some(image) = paint(&bar) {
+            ui.set_vantage_statusbar(image);
+            ui.set_vantage_has_statusbar(true);
+            self.bar_sig = signature;
+        }
+    }
+
+    pub fn sync_subpage(&mut self, ui: &Screen) {
         self.sync_theme(ui);
         if self.failed || ui.get_vantage_classic() { return; }
         let Some(mut bf)=self.last.clone() else { return };
-        bf.page=6;
-        bf.theme=if ui.global::<Palette>().get_dark(){self.night.clamp(0,2)}else{3};
-        let active_io = (bf.rx[47] >= 1 || bf.tx[47] >= 1) as i32;
-        let sig=format!("{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
-            ui.get_lock_clock(),bf.theme,bf.battery,bf.charging,
-            bf.external,bf.bypass,bf.rev_chg,bf.bars,bf.airplane,active_io);
-        if self.bar_sig!=sig || !ui.get_vantage_has_statusbar() {
-            if let Some(bar)=paint_bar(&bf) {
-                ui.set_vantage_statusbar(bar);
-                ui.set_vantage_has_statusbar(true);
-                self.bar_sig=sig;
-            }
-        }
+        bf.theme = wallpaper(ui.global::<Palette>().get_dark(), self.night);
+        self.sync_bar(ui, &bf);
         // Keep pull-down shade fresh for top-bar pull from any subpage.
         let stamp = ui.get_lock_clock().to_string();
         bf.brightness = ui.get_brightness().clamp(10, 100);
-        let _ = self.paint_slot(ui, &bf, SHADE as usize, &stamp, self.page == SHADE);
+        let _ = self.paint_slot(ui, &bf, SHADE as usize, &stamp, self.deck.page() == SHADE);
     }
     pub fn clear(&mut self,ui:&Screen) {
         if self.last.take().is_some(){
@@ -745,10 +402,7 @@ impl Panel {
         }
         self.cached = [None, None, None, None, None];
         self.stamps = Default::default();
-        self.fb_rot = [None, None, None, None, None];
-        self.fb_epoch = [0; 5];
-        self.fast_sig = None;
-        self.fast_prev_split = None;
+        self.compositor = Backend::default();
         self.anim_at = None;
         self.anim_start = None;
         self.anim_frames = 0;
@@ -767,7 +421,7 @@ impl Panel {
         ui.set_vantage_has_statusbar(false);
         self.bar_sig.clear();
         self.sampled=None; self.offline_since=None; self.rx.fill(0);self.tx.fill(0);
-        self.page=HOME;
+        self.deck = Deck::default();
     }
     pub fn prepare_page(&mut self, ui: &Screen, locked: bool) {
         self.sync_theme(ui);
@@ -780,7 +434,7 @@ impl Panel {
             return;
         }
         if locked {
-            self.page = HOME;
+            self.deck = Deck::default();
             ui.set_vantage_home_page(HOME);
             ui.set_vantage_page_x(0.0);
             ui.set_vantage_shade_y(-480.0);
@@ -794,18 +448,18 @@ impl Panel {
                 ui.set_vantage_lock_y(-480.0);
                 ui.set_vantage_lock_target(-480.0);
             }
-            if self.page == SHADE {
+            if self.deck.page() == SHADE {
                 if !ui.get_vantage_shade_dragging() && ui.get_vantage_shade_target() < -1.0 {
                     ui.set_vantage_shade_y(0.0);
                     ui.set_vantage_shade_target(0.0);
                 }
-            } else if (0..=2).contains(&self.page) {
-                ui.set_vantage_home_page(self.page);
+            } else if (0..=2).contains(&self.deck.page()) {
+                ui.set_vantage_home_page(self.deck.page());
             }
         }
         let Some(mut frame) = self.last.clone() else { return };
-        frame.page = if locked { LOCK } else { self.page };
-        frame.theme = if ui.global::<Palette>().get_dark() { self.night.clamp(0,2) } else { 3 };
+        frame.page = if locked { LOCK } else { self.deck.page() };
+        frame.theme = wallpaper(ui.global::<Palette>().get_dark(), self.night);
         frame.brightness = ui.get_brightness().clamp(10, 100);
         if locked {
             frame.wifi_ready = 0;
@@ -845,6 +499,9 @@ impl Panel {
     }
     pub fn refresh(&mut self,ui:&Screen,s:&Snapshot,day:&str,month:&str,meta:(i32,i32,i32)) {
         self.sync_theme(ui);
+        if !crate::backend::HAS_ARTWORK {
+            return;
+        }
         if self.failed || ui.get_pin_visible() ||
             ui.get_vantage_classic() || !s.authenticated {
             self.clear(ui);return;
@@ -880,13 +537,13 @@ impl Panel {
             return;
         }
         self.offline_since = None;
-        if ui.get_locked(){self.page=HOME;}
+        if ui.get_locked(){self.deck = Deck::default();}
         let on_subpage = !ui.get_locked() && ui.get_view() != 0;
-        let page=if ui.get_locked(){LOCK}else{self.page};
+        let page=if ui.get_locked(){LOCK}else{self.deck.page()};
         let cpu_val = snapshot.device.cpu_percent.map_or(-1, |v| v.round() as i32);
         let temp_val = snapshot.device.temperature_c.map_or(-99, |v| v.round() as i32);
         let mut p=Frame{
-            page,theme:if ui.global::<Palette>().get_dark(){self.night.clamp(0,2)}else{3},
+            page,theme:wallpaper(ui.global::<Palette>().get_dark(), self.night),
             brightness:ui.get_brightness().clamp(10,100),
             battery:ui.get_battery_level(), charging:ui.get_charging() as i32,
             bypass:ui.get_bypass_power() as i32,external:ui.get_external_power() as i32,
@@ -1011,19 +668,7 @@ impl Panel {
             return;
         }
         if on_subpage {
-            let mut bf = p.clone();
-            bf.page = 6;
-            let active_io = (p.rx[47] >= 1 || p.tx[47] >= 1) as i32;
-            let sig = format!("{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
-                ui.get_lock_clock(), bf.theme, bf.battery, bf.charging,
-                bf.external, bf.bypass, bf.rev_chg, bf.bars, bf.airplane, active_io);
-            if self.bar_sig != sig || !ui.get_vantage_has_statusbar() {
-                if let Some(bar) = paint_bar(&bf) {
-                    ui.set_vantage_statusbar(bar);
-                    ui.set_vantage_has_statusbar(true);
-                    self.bar_sig = sig;
-                }
-            }
+            self.sync_bar(ui, &p);
             self.last = Some(p);
             return;
         }
@@ -1033,6 +678,12 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use screen_engine::gesture::{Action, action};
+    use screen_engine::compositor::{compose_carousel_rot180, compose_sheet_rot180};
+
+    fn rotate_180_565(pixels: &[u16]) -> Vec<u16> {
+        pixels.iter().rev().copied().collect()
+    }
     #[test]
     fn bounded_and_no_destructive_shortcuts(){
         use Action::*;
@@ -1156,7 +807,7 @@ mod tests {
         assert_eq!((cnt, band.as_str(), bw), (2, "n78+n78", 200));
     }
 
-    #[cfg(all(target_arch="aarch64",feature="device"))]
+    #[cfg(u60_native)]
     #[test]
     fn arm64_panel_and_real_slint_gestures()->anyhow::Result<()> {
         use crate::{app::App,config::Preferences,platform};

@@ -4,6 +4,12 @@ Notable changes to OpenU60 (the `zte-agent` for the ZTE U60 Pro, and the iOS, An
 
 ## [Unreleased]
 
+### U60 Pro 5.15 · Phase 4
+
+- 将目录校验、页面注册、返回栈、控制中心、锁屏与弹窗规则、主题和预旋转合成提取到 [screen-engine](docs/phase-4.md)。保留 85 个入口、首页 Wi-Fi 独立刷新和既有业务处理。
+- 保留 5.15 原生设备构建，增加 `xtask build --backend slint` 单独构建经典界面。帧 v1 和原生绘图源文件不变。
+- `xtask gate p4` 比对三份页面清单、两套 ARM64 的测试名称与静态库选择。沿用原有 120 张截图和 28 组场景，另验纯 Slint 构建的 109 张共享画面。
+
 ### U60 Pro 5.15 · Phase 3
 
 - 将显示、触控、电源键和背光移入 `hal-device`，增加无硬件测试用的 `MockHal`，维持原生快路径与 Slint 交接。

@@ -10,11 +10,11 @@ use std::{
     sync::mpsc::{self, Receiver},
     time::{Duration, Instant},
 };
+use screen_engine::overlay::{self, HOLD, UnlockEffect};
 use zeroize::{Zeroize, Zeroizing};
 
 const MEMORY: u32 = 19 * 1024;
 const ITERATIONS: u32 = 2;
-const HOLD: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -210,22 +210,18 @@ impl ScreenLock {
         self.progress = 0.;
     }
     pub fn hold_release(&mut self, inside: bool) {
-        let complete = inside
-            && self
-                .hold_started
-                .take()
-                .is_some_and(|t| t.elapsed() >= HOLD);
+        let held = if inside { self.hold_started.take().map(|t| t.elapsed()) } else { None };
         self.progress = 0.;
-        if !complete || !self.locked || self.mode != Mode::Hold {
-            return;
-        }
-        if self.enabled() {
-            self.mode = Mode::Unlock;
-            self.message = crate::i18n::tr("请输入解锁密码").into();
-        } else {
-            self.locked = false;
+        match overlay::release(self.locked && self.mode == Mode::Hold, self.enabled(), inside, held) {
+            UnlockEffect::Ignore => {}
+            UnlockEffect::PromptPin => {
+                self.mode = Mode::Unlock;
+                self.message = crate::i18n::tr("请输入解锁密码").into();
+            }
+            UnlockEffect::Unlock => self.locked = false,
         }
     }
+
     pub fn setup(&mut self, disable: bool) {
         if self.locked {
             return;

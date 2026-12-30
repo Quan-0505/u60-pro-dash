@@ -59,7 +59,7 @@ def generate(source):
         bindings.append(f'const _: [();{offset}] = [(); std::mem::offset_of!(Frame, {name})];')
     header += ['int u60_render(const Frame *,size_t,uint8_t *,size_t);',
                'int u60_render_rgb565(const Frame *,size_t,uint16_t *,size_t);']
-    bindings += ['#[cfg(all(target_arch="aarch64",feature="device"))]', 'unsafe extern "C" {',
+    bindings += ['#[cfg(u60_native)]', 'unsafe extern "C" {',
                  f'    #[link_name = "u60_render_{suffix}"]',
                  '    fn u60_render(input:*const Frame,size:usize,pixels:*mut u8,bytes:usize)->i32;',
                  f'    #[link_name = "u60_render_rgb565_{suffix}"]',

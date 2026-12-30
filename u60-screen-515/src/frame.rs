@@ -137,7 +137,7 @@ const _: [();1140] = [(); std::mem::offset_of!(Frame, mesh)];
 const _: [();1220] = [(); std::mem::offset_of!(Frame, rat)];
 const _: [();1244] = [(); std::mem::offset_of!(Frame, wifiband)];
 const _: [();1268] = [(); std::mem::offset_of!(Frame, band)];
-#[cfg(all(target_arch="aarch64",feature="device"))]
+#[cfg(u60_native)]
 unsafe extern "C" {
     #[link_name = "u60_render_v1_289fd6f73dc69d25ea44dbdd0fc302058a0878df80a7c2e878fc7b18d1cd4581"]
     fn u60_render(input:*const Frame,size:usize,pixels:*mut u8,bytes:usize)->i32;

@@ -251,12 +251,62 @@ class ContractTests(unittest.TestCase):
 
     def test_arm64_renames_cannot_hide_a_missing_case(self):
         cases = (checks.BASE / 'arm64.txt').read_text().splitlines()
-        listing = '\n'.join(name + ': test' for name in cases + sorted(pipeline.PHASE3_CASES))
-        self.assertEqual(pipeline.check_tests(listing), 109)
+        names = set(cases) | pipeline.PHASE3_CASES | pipeline.PHASE4_CASES
+        listing = '\n'.join(name + ': test' for name in sorted(names))
+        self.assertEqual(len(pipeline.check_tests(listing)), 116)
+        for name in [cases[0], min(pipeline.PHASE3_CASES), min(pipeline.PHASE4_CASES)]:
+            with self.assertRaises(ValueError):
+                pipeline.check_tests(listing.replace(name, 'other'))
+        portable = '\n'.join(name + ': test' for name in names - pipeline.NATIVE_CASES)
+        self.assertEqual(len(pipeline.check_tests(portable, native=False)), 114)
         with self.assertRaises(ValueError):
-            pipeline.check_tests(listing.replace(sorted(pipeline.PHASE3_CASES)[0], 'other'))
+            pipeline.check_tests(portable)
         with self.assertRaises(ValueError):
-            pipeline.check_tests(listing.replace(cases[0], 'other'))
+            pipeline.check_tests(listing, native=False)
+
+    def test_registry_preserves_order_reads_and_submission(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'pages.json'
+            rows = [{'id': key, 'category': value, 'automatic': None, 'reads': []}
+                    for key, value in checks.inventory().items()]
+            digest = sha(json.dumps(rows, sort_keys=True, separators=(',', ':')).encode())
+            with patch.object(checks, 'baseline', return_value={'registry_v1': digest}):
+                path.write_text(json.dumps(rows, indent=2))
+                self.assertEqual(checks.registry(path), digest)
+                for altered, error in [(rows[1:], 'catalog'), ([rows[0]] * len(rows), 'catalog'),
+                                       (rows[::-1], 'Unreviewed'),
+                                       ([dict(rows[0], automatic='save'), *rows[1:]], 'Unreviewed'),
+                                       ([dict(rows[0], reads=['x']), *rows[1:]], 'Unreviewed')]:
+                    path.write_text(json.dumps(altered))
+                    with self.assertRaisesRegex(ValueError, error):
+                        checks.registry(path)
+
+    def test_slint_build_never_invokes_the_artwork_script(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ), patch.object(pipeline, 'run') as run:
+            sdk = Path(tmp)
+            (sdk / 'openwrt/staging_dir/toolchain-aarch64_generic_gcc-1_musl/bin').mkdir(parents=True)
+            pipeline.configure_sdk(sdk, native=False)
+            run.assert_not_called()
+            pipeline.configure_sdk(sdk, native=True)
+            run.assert_called_once_with(['bash', 'native/build.sh'], pipeline.SCREEN)
+
+    def test_backend_feature_cfg_and_linkage_must_agree(self):
+        output = {'package_id': 'screen', 'features': ['device-hal']}
+        script = {'reason': 'build-script-executed', 'package_id': 'screen',
+                  'cfgs': [], 'linked_libs': []}
+        pipeline.check_backend([script], output, False)
+        with self.assertRaises(ValueError):
+            pipeline.check_backend([], output, False)
+        script['linked_libs'] = ['static=vantage', 'static=freetype', 'static=z']
+        with self.assertRaises(ValueError):
+            pipeline.check_backend([script], output, False)
+        output['features'].append('native-rgb565')
+        with self.assertRaises(ValueError):
+            pipeline.check_backend([script], output, True)
+        script['cfgs'] = ['u60_native']
+        pipeline.check_backend([script], output, True)
+        with self.assertRaises(ValueError):
+            pipeline.check_backend([dict(script, package_id='other')], output, True)
 
     def test_missing_screenshots_fail(self):
         with tempfile.TemporaryDirectory() as tmp:

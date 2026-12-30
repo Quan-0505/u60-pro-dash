@@ -1,7 +1,14 @@
 use crate::{
     DataRow, FeatureAction, FeatureInput, MenuEntry, Meter, Palette, Reading, Screen, Trend,
     TrendPlot,
-    config::{Preferences, parse_color, readable_accent},
+    config::{Preferences, parse_color},
+    features::registry::{PAGES, Route},
+};
+use screen_engine::{
+    gesture::{self, SHADE, HOME},
+    navigation::{self, Back, Group, Navigation},
+    overlay::{self, Intent, Layers, PowerEvent, PowerEffect},
+    theme::{Change, Theme, button_ink, readable_accent},
 };
 use anyhow::{Result, bail};
 use serde::Deserialize;
@@ -18,13 +25,6 @@ use std::{
 pub struct Catalog {
     pub groups: Vec<Group>,
     pub features: Vec<Feature>,
-}
-#[derive(Deserialize)]
-pub struct Group {
-    pub id: String,
-    pub title: String,
-    subtitle: String,
-    root: String,
 }
 #[derive(Deserialize)]
 pub struct Feature {
@@ -46,19 +46,9 @@ pub struct Feature {
 }
 impl Catalog {
     fn tab_for(&self, id: &str) -> i32 {
-        let mut root = id;
-        for _ in 0..=self.groups.len() {
-            match root {
-                "connect" => return 1,
-                "manage" => return 2,
-                _ => match self.groups.iter().find(|g| g.id == root) {
-                    Some(group) => root = &group.root,
-                    None => return 0,
-                },
-            }
-        }
-        0
+        navigation::tab_for(&self.groups, id).unwrap_or(0)
     }
+
     pub fn load() -> Result<Self> {
         let mut catalog: Value = serde_json::from_str(include_str!("../assets/catalog.json"))?;
         // The catalog is authored preview copy, never live router data.
@@ -84,6 +74,10 @@ impl Catalog {
         catalog
             .features
             .sort_by_key(|f| !matches!(f.id.as_str(), "mobile-modes" | "power-save"));
+        PAGES.validate(
+            &catalog.groups,
+            catalog.features.iter().map(|f| (f.id.as_str(), f.group.as_str())),
+        ).map_err(anyhow::Error::msg)?;
         Ok(catalog)
     }
 }
@@ -151,8 +145,7 @@ pub struct State {
     prefs_stamp: Option<PrefStamp>,
     home: crate::home::Summary,
     pub catalog: Catalog,
-    history: Vec<String>,
-    page: String,
+    navigation: Navigation,
     scenario: u8,
     pub last_input: Instant,
 }
@@ -193,9 +186,73 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or("")
 }
 
+impl Screen {
+    pub(crate) fn layers(&self) -> Layers {
+        Layers {
+            asleep: self.get_asleep(),
+            locked: self.get_locked(),
+            pin: self.get_pin_visible(),
+            power: self.get_power_menu_visible(),
+            editor: self.get_editor_visible(),
+            choice: self.get_choice_visible(),
+            confirm: self.get_confirm_visible(),
+            wifi: self.get_wifi_expanded(),
+            message: !self.get_message().is_empty(),
+        }
+    }
+}
+
 impl State {
+    fn allows(&self, ui: &Screen, intent: Intent) -> bool {
+        Layers {
+            locked: self.security.locked,
+            pin: self.security.mode != crate::security::Mode::Hold,
+            ..ui.layers()
+        }.allows(intent)
+    }
+
+    fn power(&mut self, ui: &Screen, event: PowerEvent) {
+        let effect = ui.layers().power_effect(event, !ui.get_power_menu_status().is_empty());
+        match effect {
+            PowerEffect::Ignore => {}
+            PowerEffect::Sleep => {
+                self.security.lock();
+                if event == PowerEvent::Short {
+                    self.features.suspend();
+                }
+                ui.set_asleep(true);
+            }
+            PowerEffect::Wake | PowerEffect::WakeAndShowMenu => {
+                ui.set_asleep(false);
+                self.chrome.clock(ui, self.prefs.language);
+                self.vantage.prepare_page(ui, self.security.locked);
+                if effect == PowerEffect::WakeAndShowMenu {
+                    ui.set_power_menu_visible(true);
+                }
+            }
+            PowerEffect::ShowMenu => ui.set_power_menu_visible(true),
+            PowerEffect::HideMenu => ui.set_power_menu_visible(false),
+        }
+    }
+
+    fn theme(&mut self, ui: &Screen, change: Change) {
+        let mut theme = Theme {
+            dark: self.prefs.dark,
+            follow_system: self.prefs.follow_system,
+            night: self.vantage.night,
+        };
+        theme.apply(change);
+        self.prefs.dark = theme.dark;
+        self.prefs.follow_system = theme.follow_system;
+        self.vantage.night = theme.night;
+        if change == Change::Wallpaper {
+            self.vantage.save_night();
+        }
+        self.persist(ui);
+    }
+
     fn show(&mut self, ui: &Screen, id: &str, push: bool) -> Result<()> {
-        if id != self.page {
+        if id != self.navigation.current() {
             self.metric_choice = None;
             self.feature_qr_text = None;
             self.wifi.suspend(ui);
@@ -214,18 +271,18 @@ impl State {
         let mut description = String::new();
         let mut note = String::new();
         let mut tab = ui.get_tab();
-        match id {
-            "account" if self.agent.is_some() => {
+        match (id, PAGES.get(id).map(|p| p.route)) {
+            (_, Some(Route::Account)) if self.agent.is_some() => {
                 title = crate::i18n::tr("后台连接").into();
                 view = 6;
                 tab = 2;
             }
-            "overview" => {
+            ("overview", _) => {
                 title = crate::i18n::tr("随身网络").to_string();
                 view = 0;
                 tab = 0;
             }
-            "connect" | "manage" => {
+            ("connect" | "manage", _) => {
                 let (t, label) = match id {
                     "connect" => (1, crate::i18n::tr("连接")),
                     _ => (2, crate::i18n::tr("管理")),
@@ -264,24 +321,24 @@ impl State {
                     );
                 }
             }
-            "screen-lock" => {
+            (_, Some(Route::Security)) => {
                 title = crate::i18n::tr("锁屏与密码").into();
                 view = 5;
                 tab = 2;
             }
-            "screen-prefs" => {
+            (_, Some(Route::Preferences)) => {
                 title = crate::i18n::tr("屏幕与外观").into();
                 view = 3;
                 tab = 2;
             }
-            "tailscale-network" => {
+            (_, Some(Route::Mesh)) => {
                 title = "三地互联".into();
                 view = 4;
                 tab = self.catalog.tab_for("tailscale");
                 self.network.refresh();
                 self.home.m5.refresh();
             }
-            "demo-scenario" => {
+            ("demo-scenario", _) => {
                 title = crate::i18n::tr("演示场景").into();
                 for (index, (name, subtitle)) in [
                     (
@@ -427,20 +484,16 @@ impl State {
                 }
             }
         }
-        if push && self.page != id {
-            self.history.push(self.page.clone());
-        }
-        self.page = id.into();
+        let transition = self.navigation.enter(
+            id, push, tab, ui.get_tab(), ui.get_vantage_ready() && !ui.get_vantage_classic(),
+            ui.get_vantage_sub_x(),
+        );
         self.last_input = Instant::now();
         ui.set_message("".into());
-        ui.set_tab(if id == "quick-controls" {
-            ui.get_tab()
-        } else {
-            tab
-        });
+        ui.set_tab(transition.tab);
         ui.set_heading(title.into());
         ui.set_kicker(["状态", "连接", "管理"][tab as usize].into());
-        ui.set_can_back(if ui.get_vantage_classic() || !ui.get_vantage_ready() { !matches!(id, "overview" | "connect" | "manage") } else { id != "overview" });
+        ui.set_can_back(transition.can_back);
         ui.set_view(view);
         ui.set_entries(model(entries));
         ui.set_readings(model(readings));
@@ -448,22 +501,16 @@ impl State {
         ui.set_description(description.into());
         ui.set_note(note.into());
         ui.set_page_revision(ui.get_page_revision().wrapping_add(1));
-        if view == 0 {
-            ui.set_vantage_sub_x(0.0);
+        if let Some(start) = transition.slide_from {
+            ui.set_vantage_sub_x(start);
             ui.set_vantage_sub_target(0.0);
+            if start != 0.0 {
+                ui.set_vantage_animating(true);
+            }
+        }
+        if view == 0 {
             self.vantage.prepare_page(ui, self.security.locked);
         } else {
-            if !ui.get_vantage_classic() && ui.get_vantage_ready() {
-                if push {
-                    ui.set_vantage_sub_x(84.0);
-                    ui.set_vantage_sub_target(0.0);
-                    ui.set_vantage_animating(true);
-                } else if ui.get_vantage_sub_x().abs() > 0.5 {
-                    ui.set_vantage_sub_x(-44.0);
-                    ui.set_vantage_sub_target(0.0);
-                    ui.set_vantage_animating(true);
-                }
-            }
             self.vantage.sync_subpage(ui);
         }
         if self.agent.is_none() {
@@ -503,7 +550,7 @@ impl State {
         self.wifi.refresh_theme(ui);
         palette.set_accent(Color::from_rgb_u8(rgb[0], rgb[1], rgb[2]));
         palette.set_accent_ink(Color::from_rgb_u8(ink[0], ink[1], ink[2]));
-        let on = crate::config::button_ink(rgb);
+        let on = button_ink(rgb);
         palette.set_accent_on(Color::from_rgb_u8(on[0], on[1], on[2]));
         ui.set_accent_hex(self.prefs.accent.clone().into());
         ui.set_probe_target(self.prefs.probe_target.clone().into());
@@ -615,7 +662,7 @@ impl State {
             self.catalog = Catalog::load().expect("embedded catalog");
             self.live_revision = u64::MAX;
             self.feature_revision = u64::MAX;
-            let page = self.page.clone();
+            let page = self.navigation.current().to_owned();
             let _ = self.show(ui, &page, false);
         }
     }
@@ -654,7 +701,7 @@ impl State {
             self.catalog = Catalog::load().expect("embedded catalog");
             self.live_revision = u64::MAX;
             self.feature_revision = u64::MAX;
-            let page = self.page.clone();
+            let page = self.navigation.current().to_owned();
             let _ = self.show(ui, &page, false);
         }
         self.apply_preferences(ui);
@@ -743,7 +790,7 @@ impl State {
         let wifi_active = !ui.get_asleep()
             && !self.security.locked
             && !ui.get_pin_visible()
-            && self.page == "overview"
+            && self.navigation.current() == "overview"
             && ui.get_view() == 0
             && (!ui.get_vantage_classic() || self.prefs.home.show_wifi);
         let Some(agent) = &mut self.agent else {
@@ -820,7 +867,7 @@ impl State {
         if !snapshot.authenticated || snapshot.status != crate::agent::Status::Live {
             self.network.disconnected();
         }
-        let on_network = self.page == "tailscale-network";
+        let on_network = self.navigation.current() == "tailscale-network";
         let wifi_active =
             wifi_active && snapshot.authenticated && snapshot.status == crate::agent::Status::Live;
         if !wifi_active {
@@ -877,7 +924,7 @@ impl State {
             !ui.get_asleep()
                 && !ui.get_pin_visible()
                 && snapshot.authenticated
-                && (self.security.locked || self.page == "overview"),
+                && (self.security.locked || self.navigation.current() == "overview"),
         );
         ui.set_client_count(self.clients.label().into());
         self.features.editing =
@@ -1488,8 +1535,7 @@ impl App {
             prefs_dirty: false,
             prefs_changed: Instant::now(),
             catalog: Catalog::load()?,
-            history: vec![],
-            page: "overview".into(),
+            navigation: Navigation::default(),
             scenario: 0,
             last_input: Instant::now(),
         }));
@@ -1499,19 +1545,14 @@ impl App {
         state.borrow_mut().sync_security(&ui);
         // Weak component handles avoid keeping the UI alive through its own callbacks.
         macro_rules! bind {
-            ($method:ident, |$s:ident, $u:ident $(, $arg:ident)*| $body:block) => {{
+            ($method:ident, $intent:ident, |$s:ident, $u:ident $(, $arg:ident)*| $body:block) => {{
                 let weak = ui.as_weak(); let state = state.clone();
                 ui.$method(move |$($arg),*| {
                     if let Some($u) = weak.upgrade() {
                         let mut $s = state.borrow_mut();
-                        if ($s.security.locked || $s.security.mode != crate::security::Mode::Hold)
-                            && !matches!(stringify!($method), "on_power" | "on_power_long" | "on_power_action" | "on_power_menu_cancel" | "on_activity" | "on_hold_start" | "on_hold_tick" | "on_hold_end" | "on_hold_cancel" | "on_swipe_unlock" | "on_pin_digit" | "on_pin_backspace" | "on_pin_submit" | "on_pin_cancel" | "on_pin_key") {
+                        if !$s.allows(&$u, Intent::$intent) {
                             return;
                         }
-                        if $u.get_power_menu_visible() && !matches!(stringify!($method), "on_power" | "on_power_long" | "on_power_action" | "on_power_menu_cancel" | "on_activity") { return; }
-                        if $u.get_editor_visible() && !matches!(stringify!($method), "on_power" | "on_power_long" | "on_activity" | "on_editor_submit" | "on_editor_cancel") { return; }
-                        if $u.get_choice_visible() && !matches!(stringify!($method), "on_power" | "on_power_long" | "on_activity" | "on_choose" | "on_choice_cancel") { return; }
-                        if $u.get_confirm_visible() && !matches!(stringify!($method), "on_power" | "on_power_long" | "on_activity" | "on_confirm_accept" | "on_confirm_cancel" | "on_edit" | "on_editor_submit" | "on_editor_cancel") { return; }
                         $s.last_input = Instant::now();
                         $body
                         $s.sync_security(&$u);
@@ -1528,7 +1569,7 @@ impl App {
                 }
             });
         }
-        bind!(on_vantage_brightness_live, |s, u, n| {
+        bind!(on_vantage_brightness_live, Page, |s, u, n| {
             if u.get_asleep() || u.get_locked() || u.get_pin_visible() || u.get_vantage_classic() {
                 return;
             }
@@ -1539,12 +1580,12 @@ impl App {
                 s.vantage.paint_shade_brightness(&u, v);
             }
         });
-        bind!(on_vantage_resume, |s, u| {
-            if !u.get_asleep() && u.get_view()==0 {
+        bind!(on_vantage_resume, Page, |s, u| {
+            if !u.get_asleep() && u.get_view() == 0 {
                 u.set_vantage_classic(false);
                 u.global::<Palette>().set_vantage_mode(true);
-                s.vantage.page=1;
-                u.set_vantage_home_page(1);
+                s.vantage.deck = Default::default();
+                u.set_vantage_home_page(HOME);
                 u.set_vantage_page_x(0.0);
                 u.set_vantage_shade_y(-480.0);
                 u.set_vantage_shade_target(-480.0);
@@ -1552,146 +1593,60 @@ impl App {
                 s.vantage.prepare_page(&u, locked);
             }
         });
-        bind!(on_vantage_bar_gesture, |s, u, _x, _y, dx, dy| {
-            if u.get_asleep() || u.get_locked() || u.get_pin_visible() || u.get_vantage_classic()
-                || u.get_wifi_expanded() || u.get_choice_visible() || u.get_confirm_visible()
-                || u.get_editor_visible() || u.get_power_menu_visible() || !u.get_message().is_empty() {
-                return;
-            }
-            if (dy >= 34.0 && dy.abs() > dx.abs()) || (dx.abs() <= 16.0 && dy.abs() <= 16.0) {
-                s.vantage.page = 4;
-                u.set_vantage_page(4);
-                u.set_vantage_shade_target(0.0);
-                u.set_vantage_animating(true);
-                if u.get_view() == 0 {
-                    let locked = s.security.locked;
-                    s.vantage.prepare_page(&u, locked);
-                } else {
-                    s.vantage.sync_subpage(&u);
-                }
+        bind!(on_vantage_bar_gesture, Page, |s, u, _x, _y, dx, dy| {
+            if !u.get_vantage_classic() && u.layers().allows_shade() && gesture::pulls_bar(dx, dy) {
+                let locked = s.security.locked;
+                s.vantage.select(&u, SHADE, locked);
             }
         });
-        bind!(on_vantage_motion, |s,u,x,y,dx,dy| {
-            use crate::vantage::Action::*;
-            if u.get_asleep() || (u.get_view()!=0 && s.vantage.page!=4) || !u.get_vantage_ready() || u.get_vantage_classic()
-                || u.get_wifi_expanded() || u.get_pin_visible() || !u.get_message().is_empty()
-                || u.get_vantage_page()!=s.vantage.page || !u.get_connection_live() {return;}
-            let prev_page = s.vantage.page;
-            let on_sub = u.get_view() != 0;
-            let action=crate::vantage::action(prev_page,x as i32,y as i32,dx as i32,dy as i32);
-            match action {
-                Page(page)=>{
-                    if prev_page == 4 && on_sub {
-                        let home = u.get_vantage_home_page().clamp(0, 2);
-                        s.vantage.page = home;
-                        u.set_vantage_page(home);
-                        u.set_vantage_shade_target(-480.0);
-                        u.set_vantage_animating(true);
-                        s.vantage.sync_subpage(&u);
-                    } else {
-                        s.vantage.page=page;
-                        if page == 4 {
-                            u.set_vantage_shade_target(0.0);
-                            u.set_vantage_animating(true);
-                        } else {
-                            if prev_page == 4 {
-                                u.set_vantage_shade_target(-480.0);
-                                u.set_vantage_animating(true);
-                            } else if (0..=2).contains(&page) && page != prev_page && u.get_vantage_page_x().abs() < 1.0 {
-                                // Tap-driven page switch (dots or signal card): glide smoothly into place.
-                                let dir = if (prev_page + 1) % 3 == page { 280.0 } else { -280.0 };
-                                u.set_vantage_page_x(dir);
-                                u.set_vantage_animating(true);
-                            }
-                            if (0..=2).contains(&page) {
-                                u.set_vantage_home_page(page);
-                            }
-                        }
-                        let locked = s.security.locked;
-                        s.vantage.prepare_page(&u, locked);
+        bind!(on_vantage_motion, Page, |s,u,x,y,dx,dy| {
+            use gesture::Action::*;
+            if !u.layers().allows_shade() || !u.get_vantage_ready() || u.get_vantage_classic()
+                || !s.vantage.deck.accepts(u.get_view() != 0, u.get_vantage_page())
+                || !u.get_connection_live() {
+                return;
+            }
+            let prev_page = s.vantage.deck.page();
+            match gesture::action(prev_page,x as i32,y as i32,dx as i32,dy as i32) {
+                Page(page) => {
+                    let locked = s.security.locked;
+                    s.vantage.select(&u, page, locked);
+                }
+                Open(id) => {
+                    s.vantage.follow_link(&u);
+                    if let Err(error) = s.show(&u,id,true) {
+                        u.set_message(error.to_string().into());
                     }
                 }
-                Open(id)=>{
-                    if prev_page == 4 {
-                        u.set_vantage_shade_y(-480.0);
-                        u.set_vantage_shade_target(-480.0);
-                        if on_sub {
-                            let home = u.get_vantage_home_page().clamp(0, 2);
-                            s.vantage.page = home;
-                            u.set_vantage_page(home);
-                        }
-                    }
-                    if let Err(e)=s.show(&u,id,true){u.set_message(e.to_string().into());}
-                }
-                Theme=>{
-                    s.prefs.dark=!s.prefs.dark;
-                    s.prefs.follow_system=false;
+                Theme => s.theme(&u, Change::Toggle),
+                Wallpaper => s.theme(&u, Change::Wallpaper),
+                Brightness(n) => {
+                    s.prefs.brightness = n as u8;
                     s.persist(&u);
-                    if prev_page == 4 && on_sub {
-                        s.vantage.page = 4;
-                        u.set_vantage_page(4);
-                        s.vantage.sync_subpage(&u);
-                    } else {
-                        let locked = s.security.locked;
-                        s.vantage.prepare_page(&u, locked);
-                    }
                 }
-                Wallpaper=>{
-                    if s.prefs.dark && s.vantage.night==2 {s.prefs.dark=false;}
-                    else {s.vantage.night=if s.prefs.dark{s.vantage.night+1}else{0};s.prefs.dark=true;}
-                    s.vantage.save_night();
-                    s.prefs.follow_system=false;
-                    s.persist(&u);
-                    if prev_page == 4 && on_sub {
-                        s.vantage.page = 4;
-                        u.set_vantage_page(4);
-                        s.vantage.sync_subpage(&u);
-                    } else {
-                        let locked = s.security.locked;
-                        s.vantage.prepare_page(&u, locked);
-                    }
-                }
-                Brightness(n)=>{
-                    s.prefs.brightness=n as u8;
-                    s.persist(&u);
-                    if prev_page == 4 && on_sub {
-                        s.vantage.page = 4;
-                        u.set_vantage_page(4);
-                        s.vantage.sync_subpage(&u);
-                    } else {
-                        let locked = s.security.locked;
-                        s.vantage.prepare_page(&u, locked);
-                    }
-                }
-                Classic=>{
+                Classic => {
                     u.set_vantage_classic(true);
                     u.global::<Palette>().set_vantage_mode(false);
                     u.set_can_back(false);
                     s.vantage.clear(&u);
-                    if on_sub {
-                        s.history.clear();
+                    if u.get_view() != 0 {
+                        s.navigation.reset();
                         let _ = s.show(&u, "overview", false);
                     }
                 }
-                WifiCode if u.get_home_wifi_ready()=>u.set_wifi_expanded(true),
-                WifiKey if u.get_home_wifi_ready()=>s.wifi.toggle_password(&u),
-                WifiBand if u.get_home_wifi_switchable()=>s.wifi.switch_band(&u),
-                WifiBand|WifiCode|WifiKey=>{let _=s.show(&u,"wifi-master",true);}
-                Ignore=>{}
+                WifiCode if u.get_home_wifi_ready() => u.set_wifi_expanded(true),
+                WifiKey if u.get_home_wifi_ready() => s.wifi.toggle_password(&u),
+                WifiBand if u.get_home_wifi_switchable() => s.wifi.switch_band(&u),
+                WifiBand | WifiCode | WifiKey => { let _ = s.show(&u, "wifi-master", true); }
+                Ignore => {}
             }
         });
-        bind!(on_navigate, |s, u, tab| {
-            if !(0..3).contains(&tab) {
-                return;
+        bind!(on_navigate, Page, |s, u, tab| {
+            if let Some(id) = s.navigation.tab(tab) {
+                let _ = s.show(&u, id, false);
             }
-            if u.get_asleep() {
-                u.set_asleep(false);
-                return;
-            }
-            s.history.clear();
-            let _ = s.show(&u, ["overview", "connect", "manage"][tab as usize], false);
         });
-        bind!(on_open, |s, u, id| {
+        bind!(on_open, Page, |s, u, id| {
             if let Some(id) = id.strip_prefix("feature-item:") {
                 if let Err(error) = s.features.select(id) {
                     u.set_message(error.to_string().into());
@@ -1709,35 +1664,29 @@ impl App {
                 s.scenario = n;
                 s.apply_scenario(&u);
                 let _ = s.show(&u, "overview", false);
-                s.history.clear();
+                s.navigation.reset();
             } else if let Err(error) = s.show(&u, &id, true) {
                 u.set_message(error.to_string().into());
             }
         });
-        bind!(on_back, |s, u| {
-            if u.get_wifi_expanded() {
-                u.set_wifi_expanded(false);
-                return;
-            }
-            if !u.get_message().is_empty() {
-                u.set_message("".into());
-                return;
-            }
-            if u.get_view() == 7 && s.features.back() {
-                if let Some(feature) = s.catalog.features.iter().find(|f| f.id == s.features.id) {
-                    u.set_heading(feature.title.clone().into());
+        bind!(on_back, Page, |s, u| {
+            match u.layers().back(u.get_view() == 7) {
+                Back::CollapseWifi => u.set_wifi_expanded(false),
+                Back::DismissMessage => u.set_message("".into()),
+                Back::FeatureDetail if s.features.back() => {
+                    if let Some(feature) = s.catalog.features.iter().find(|f| f.id == s.features.id) {
+                        u.set_heading(feature.title.clone().into());
+                    }
+                    s.render_features(&u);
+                    u.set_page_revision(u.get_page_revision().wrapping_add(1));
                 }
-                s.render_features(&u);
-                u.set_page_revision(u.get_page_revision().wrapping_add(1));
-                return;
-            }
-            if let Some(id) = s.history.pop() {
-                let _ = s.show(&u, &id, false);
-            } else {
-                let _ = s.show(&u, "overview", false);
+                Back::FeatureDetail | Back::Page => {
+                    let id = s.navigation.back_target();
+                    let _ = s.show(&u, &id, false);
+                }
             }
         });
-        bind!(on_action, |_s, u, _index| {
+        bind!(on_action, Page, |_s, u, _index| {
             u.set_message(
                 crate::i18n::tr(
                     "这项业务操作尚未接入设备。当前仅预览页面，不会更改网络或发送指令。",
@@ -1745,8 +1694,8 @@ impl App {
                 .into(),
             );
         });
-        bind!(on_refresh, |s, _u| {
-            if s.page=="tailscale-network" && s.home.m5.enabled {
+        bind!(on_refresh, Page, |s, _u| {
+            if s.navigation.current()=="tailscale-network" && s.home.m5.enabled {
                 s.home.m5.refresh();
                 return;
             }
@@ -1755,21 +1704,21 @@ impl App {
             }
             s.network.refresh();
         });
-        bind!(on_wifi_toggle_password, |s, u| {
+        bind!(on_wifi_toggle_password, Page, |s, u| {
             s.wifi.toggle_password(&u);
         });
-        bind!(on_wifi_switch_band, |s, u| {
+        bind!(on_wifi_switch_band, Page, |s, u| {
             s.wifi.switch_band(&u);
         });
-        bind!(on_wifi_expand, |_s, u| {
+        bind!(on_wifi_expand, Page, |_s, u| {
             if u.get_home_wifi_ready() {
                 u.set_wifi_expanded(true);
             }
         });
-        bind!(on_wifi_close, |_s, u| {
+        bind!(on_wifi_close, Page, |_s, u| {
             u.set_wifi_expanded(false);
         });
-        bind!(on_operating_change, |s, u, key, value| {
+        bind!(on_operating_change, Page, |s, u, key, value| {
             if u.get_asleep() || u.get_view() != 7 || (!u.get_connection_live() && !u.get_demo()) {
                 return;
             }
@@ -1791,7 +1740,7 @@ impl App {
             }
             s.apply_feature_edit(&u);
         });
-        bind!(on_operating_bandwidth, |s, u| {
+        bind!(on_operating_bandwidth, Page, |s, u| {
             if u.get_asleep() || s.features.id != "mobile-modes" {
                 return;
             }
@@ -1805,12 +1754,12 @@ impl App {
                 s.edit_feature(&u, index);
             }
         });
-        bind!(on_feature_edit, |s, u, index| {
+        bind!(on_feature_edit, Page, |s, u, index| {
             if let Ok(index) = usize::try_from(index) {
                 s.edit_feature(&u, index);
             }
         });
-        bind!(on_feature_toggle, |s, u, index| {
+        bind!(on_feature_toggle, Page, |s, u, index| {
             if let Ok(index) = usize::try_from(index) {
                 s.features.pause_background();
                 if s.features.busy() {
@@ -1836,7 +1785,7 @@ impl App {
                 }
             }
         });
-        bind!(on_feature_segment, |s, u, index, choice_index| {
+        bind!(on_feature_segment, Page, |s, u, index, choice_index| {
             if let (Ok(index), Ok(choice_index)) =
                 (usize::try_from(index), usize::try_from(choice_index))
             {
@@ -1868,7 +1817,7 @@ impl App {
                 }
             }
         });
-        bind!(on_feature_step, |s, u, index, delta| {
+        bind!(on_feature_step, Page, |s, u, index, delta| {
             if let Ok(index) = usize::try_from(index) {
                 s.features.pause_background();
                 if s.features.busy() {
@@ -1908,14 +1857,14 @@ impl App {
                 }
             }
         });
-        bind!(on_feature_stop_waiting, |s, u| {
+        bind!(on_feature_stop_waiting, Page, |s, u| {
             let State {
                 agent, features, ..
             } = &mut *s;
             features.stop_waiting(agent.as_ref());
             s.render_features(&u);
         });
-        bind!(on_choose, |s, u, index| {
+        bind!(on_choose, Choice, |s, u, index| {
             if let Some(slot) = s.metric_choice.take() {
                 let options = [
                     "none",
@@ -1973,12 +1922,12 @@ impl App {
             u.set_choice_visible(false);
             s.apply_feature_edit(&u);
         });
-        bind!(on_choice_cancel, |s, u| {
+        bind!(on_choice_cancel, Choice, |s, u| {
             s.metric_choice = None;
             s.choice_field = None;
             u.set_choice_visible(false);
         });
-        bind!(on_feature_action, |s, u, index| {
+        bind!(on_feature_action, Page, |s, u, index| {
             if let Ok(index) = usize::try_from(index) {
                 let immediate = s
                     .features
@@ -2004,30 +1953,30 @@ impl App {
                 }
             }
         });
-        bind!(on_feature_refresh, |s, u| {
+        bind!(on_feature_refresh, Page, |s, u| {
             s.features.refresh_preserving_draft();
             s.render_features(&u);
         });
-        bind!(on_confirm_accept, |s, u| {
+        bind!(on_confirm_accept, Confirm, |s, u| {
             if let Err(error) = s.features.confirm(&u.get_confirm_word()) {
                 u.set_message(error.to_string().into());
             }
             u.set_confirm_visible(false);
             u.set_confirm_word("".into());
         });
-        bind!(on_confirm_cancel, |s, u| {
+        bind!(on_confirm_cancel, Confirm, |s, u| {
             s.features.cancel_confirmation();
             u.set_confirm_visible(false);
             u.set_confirm_word("".into());
             s.render_features(&u);
         });
-        bind!(on_edit, |s, u, kind| {
+        bind!(on_edit, Edit, |s, u, kind| {
             s.edit(&u, &kind);
         });
-        bind!(on_editor_submit, |s, u| {
+        bind!(on_editor_submit, Editor, |s, u| {
             s.submit_editor(&u);
         });
-        bind!(on_editor_cancel, |s, u| {
+        bind!(on_editor_cancel, Editor, |s, u| {
             s.editor = None;
             s.close_editor(&u);
         });
@@ -2052,23 +2001,20 @@ impl App {
                     .dispatch_event(slint::platform::WindowEvent::KeyReleased { text: key });
             });
         }
-        bind!(on_agent_forget, |s, u| {
+        bind!(on_agent_forget, Page, |s, u| {
             if let Some(agent) = &s.agent
                 && let Err(error) = agent.forget()
             {
                 u.set_message(error.message().into());
             }
         });
-        bind!(on_theme, |s, u, dark| {
-            s.prefs.dark = dark;
-            s.prefs.follow_system = false;
-            s.persist(&u);
+        bind!(on_theme, Page, |s, u, dark| {
+            s.theme(&u, Change::Dark(dark));
         });
-        bind!(on_system_theme, |s, u| {
-            s.prefs.follow_system = true;
-            s.persist(&u);
+        bind!(on_system_theme, Page, |s, u| {
+            s.theme(&u, Change::System);
         });
-        bind!(on_home_toggle, |s, u, key| {
+        bind!(on_home_toggle, Page, |s, u, key| {
             let field = match key.as_str() {
                 "radio" => &mut s.prefs.home.show_radio,
                 "wifi" => &mut s.prefs.home.show_wifi,
@@ -2081,7 +2027,7 @@ impl App {
             *field = !*field;
             s.persist(&u);
         });
-        bind!(on_home_metric, |s, u, index| {
+        bind!(on_home_metric, Page, |s, u, index| {
             s.choice_field = None;
             let key = match index {
                 0 => &s.prefs.home.metric_1,
@@ -2116,7 +2062,7 @@ impl App {
             u.set_choice_title(crate::i18n::tr("快捷指标").into());
             u.set_choice_visible(true);
         });
-        bind!(on_set_language, |s, u, code| {
+        bind!(on_set_language, Page, |s, u, code| {
             let Some(locale) = crate::i18n::Locale::parse(&code) else {
                 return;
             };
@@ -2137,14 +2083,14 @@ impl App {
             if s.agent.is_none() {
                 s.apply_scenario(&u);
             }
-            let page = s.page.clone();
+            let page = s.navigation.current().to_owned();
             let _ = s.show(&u, &page, false);
             // Language selection is a discrete preference change. Save now so
             // an immediate restart keeps it, and report a failed save after
             // refreshing the page (show clears the previous message).
             s.flush_preferences(&u);
         });
-        bind!(on_accent, |s, u, color| {
+        bind!(on_accent, Page, |s, u, color| {
             match parse_color(&color) {
                 Ok(_) => {
                     s.prefs.accent = color.to_string();
@@ -2155,11 +2101,11 @@ impl App {
                 }
             }
         });
-        bind!(on_set_brightness, |s, u, value| {
+        bind!(on_set_brightness, Page, |s, u, value| {
             s.prefs.brightness = value.clamp(10, 100) as u8;
             s.persist(&u);
         });
-        bind!(on_cycle_sleep, |s, u| {
+        bind!(on_cycle_sleep, Page, |s, u| {
             let options = [0, 15, 30, 60, 120];
             s.prefs.sleep_seconds = options[(options
                 .iter()
@@ -2169,43 +2115,16 @@ impl App {
                 % options.len()];
             s.persist(&u);
         });
-        bind!(on_power, |s, u| {
-            if u.get_power_menu_visible() {
-                if u.get_power_menu_status().is_empty() {
-                    u.set_power_menu_visible(false);
-                }
-                return;
-            }
-            if !u.get_asleep() {
-                s.security.lock();
-                s.features.suspend();
-            }
-            u.set_asleep(!u.get_asleep());
-            if !u.get_asleep() {
-                let lang = s.prefs.language;
-                let locked = s.security.locked;
-                s.chrome.clock(&u, lang);
-                s.vantage.prepare_page(&u, locked);
-            }
+        bind!(on_power, Power, |s, u| {
+            s.power(&u, PowerEvent::Short);
         });
-        bind!(on_power_long, |s, u| {
-            if u.get_asleep() {
-                u.set_asleep(false);
-                let lang = s.prefs.language;
-                let locked = s.security.locked;
-                s.chrome.clock(&u, lang);
-                s.vantage.prepare_page(&u, locked);
-            }
-            if u.get_power_menu_status().is_empty() {
-                u.set_power_menu_visible(true);
-            }
+        bind!(on_power_long, Power, |s, u| {
+            s.power(&u, PowerEvent::Long);
         });
-        bind!(on_power_menu_cancel, |_s, u| {
-            if u.get_power_menu_status().is_empty() {
-                u.set_power_menu_visible(false);
-            }
+        bind!(on_power_menu_cancel, PowerMenu, |s, u| {
+            s.power(&u, PowerEvent::Cancel);
         });
-        bind!(on_power_action, |_s, u, action| {
+        bind!(on_power_action, PowerMenu, |_s, u, action| {
             if !u.get_power_menu_visible() || !u.get_power_menu_status().is_empty() {
                 return;
             }
@@ -2240,49 +2159,49 @@ impl App {
                 }
             });
         });
-        bind!(on_hold_start, |s, _u| {
+        bind!(on_hold_start, Unlock, |s, _u| {
             s.security.hold_start();
         });
-        bind!(on_hold_tick, |s, _u| {
+        bind!(on_hold_tick, Unlock, |s, _u| {
             s.security.hold_tick();
         });
-        bind!(on_hold_end, |s, _u, inside| {
+        bind!(on_hold_end, Unlock, |s, _u, inside| {
             s.security.hold_release(inside);
         });
-        bind!(on_hold_cancel, |s, _u| {
+        bind!(on_hold_cancel, Unlock, |s, _u| {
             s.security.hold_cancel();
         });
-        bind!(on_swipe_unlock, |s, _u, done| {
+        bind!(on_swipe_unlock, Unlock, |s, _u, done| {
             s.security.swipe_release(done);
         });
-        bind!(on_pin_setup, |s, _u, disable| {
+        bind!(on_pin_setup, Page, |s, _u, disable| {
             s.security.setup(disable);
         });
-        bind!(on_pin_digit, |s, _u, n| {
+        bind!(on_pin_digit, Unlock, |s, _u, n| {
             s.security.digit(n);
         });
-        bind!(on_pin_key, |s, _u, key| {
+        bind!(on_pin_key, Unlock, |s, _u, key| {
             if key.len() == 1
                 && let Ok(n) = key.parse::<i32>()
             {
                 s.security.digit(n);
             }
         });
-        bind!(on_pin_backspace, |s, _u| {
+        bind!(on_pin_backspace, Unlock, |s, _u| {
             s.security.backspace();
         });
-        bind!(on_pin_submit, |s, _u| {
+        bind!(on_pin_submit, Unlock, |s, _u| {
             s.security.submit();
         });
-        bind!(on_pin_cancel, |s, _u| {
+        bind!(on_pin_cancel, Unlock, |s, _u| {
             s.security.cancel();
         });
-        bind!(on_lock_now, |s, _u| {
+        bind!(on_lock_now, Page, |s, _u| {
             s.security.lock();
             s.features.suspend();
         });
-        bind!(on_activity, |_s, _u| {});
-        bind!(on_scenario, |s, u| {
+        bind!(on_activity, Activity, |_s, _u| {});
+        bind!(on_scenario, Page, |s, u| {
             s.scenario = (s.scenario + 1) % 4;
             s.apply_scenario(&u);
         });
@@ -2303,13 +2222,8 @@ impl App {
                         s.flush_preferences(&ui);
                     }
                     s.poll_preferences(&ui);
-                    if s.prefs.sleep_seconds != 0
-                        && s.last_input.elapsed().as_secs() >= s.prefs.sleep_seconds as u64
-                    {
-                        if !ui.get_asleep() {
-                            s.security.lock();
-                        }
-                        ui.set_asleep(true);
+                    if overlay::timeout_due(s.prefs.sleep_seconds, s.last_input.elapsed()) {
+                        s.power(&ui, PowerEvent::Timeout);
                     }
                     s.sync_security(&ui);
                     s.update_agent(&ui);
@@ -2319,12 +2233,7 @@ impl App {
         Ok(Self { ui, state, timer })
     }
     pub fn open(&self, page: &str) -> Result<()> {
-        let page = match page {
-            "tailscale-home" => "tailscale-network",
-            "network-menu" => "connect",
-            "apps" | "device-settings" => "manage",
-            _ => page,
-        };
+        let page = navigation::canonical(page);
         self.state.borrow_mut().show(&self.ui, page, true)
     }
     pub fn connect(&self, config: crate::agent::Config) -> Result<()> {
@@ -2395,7 +2304,7 @@ impl App {
         state.features.stream(snapshot);
         state.render_features(&self.ui);
     }
-    #[cfg(feature = "device")]
+    #[cfg(feature = "device-hal")]
     pub fn activity(&self) {
         self.state.borrow_mut().last_input = Instant::now();
     }
@@ -2413,6 +2322,9 @@ impl Drop for App {
         self.state.borrow_mut().flush_preferences(&self.ui);
     }
 }
+
+#[cfg(test)]
+mod engine_tests;
 
 #[cfg(test)]
 mod navigation_tests {

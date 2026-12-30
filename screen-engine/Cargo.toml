@@ -1,0 +1,13 @@
+[package]
+name = "screen-engine"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT"
+publish = false
+description = "Headless page, navigation, theme and RGB565 composition policies"
+
+[dependencies]
+adapter-firmware = { path = "../adapter-firmware" }
+bytemuck = "1"
+serde = { version = "1", features = ["derive"] }

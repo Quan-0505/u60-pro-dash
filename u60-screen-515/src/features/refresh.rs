@@ -1,37 +1,9 @@
 //! Refresh is a page contract, not a button and timer added to every screen.
-use super::{Data, data, flag, selected, text};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Policy {
-    Entry,
-    Stream,
-    Poll(u64),
-    Task,
-    Local,
-}
+use super::{Data, data, flag, registry::PAGES, selected, text};
+use screen_engine::registry::Refresh as Policy;
 
 fn policy(id: &str) -> Option<Policy> {
-    use Policy::*;
-    Some(match id {
-        "screen-prefs" | "screen-lock" | "account" | "history" | "tailscale-network" => Local,
-        "signal-live" | "carriers" | "processes" | "usb" | "quick-controls" | "mobile-modes"
-        | "power-save" => Stream,
-        "battery-details" | "clients" | "sms-inbox" | "sms-forward-log" => Poll(10),
-        "proxy-service" | "proxy-groups" | "tailscale-service" | "phone" => Poll(5),
-        "resources" | "wan" | "traffic" | "sim-info" | "wifi-share" | "wifi-home" => Poll(30),
-        "operators" | "signal-test" | "speedtest" | "tailscale-version" | "agent-update"
-        | "esim-profiles" | "esim-download" | "stk" => Task,
-        "wifi-master" | "wifi2" | "wifi5" | "guest" | "lan" | "mobile-data" | "network-mode"
-        | "apn" | "usage"
-        | "oos" | "watchdog" | "nr-bands" | "lte-bands" | "nr-lock" | "lte-lock" | "neighbors"
-        | "stc" | "firewall" | "nat" | "dmz" | "upnp" | "ports" | "qos" | "vpn" | "ttl"
-        | "domain" | "dns-config" | "doh" | "dns-cache" | "tailscale-config" | "sms-compose"
-        | "sms-storage" | "sms-forward" | "sim-verify" | "sim-pin" | "sim-change-pin"
-        | "sim-network-unlock" | "esim-receipts" | "ussd" | "lan-test" | "at-terminal"
-        | "scheduler" | "live-activity" | "charge" | "fast-boot" | "auto-sleep" | "device-info"
-        | "https" | "reboot" | "factory-reset" | "backup" | "wireguard" => Entry,
-        _ => return None,
-    })
+    Some(super::registry::source(id)?.spec.refresh)
 }
 
 pub(super) fn paused(id: &str, readings: &Data) -> bool {
@@ -99,10 +71,7 @@ pub fn manual_refresh(id: &str, readings: &Data) -> bool {
     if selected(readings).is_some() {
         return false;
     }
-    matches!(
-        id,
-        "dns-cache" | "sms-storage" | "esim-profiles" | "esim-receipts"
-    )
+    PAGES.get(id).is_some_and(|entry| entry.spec.manual)
 }
 
 pub(super) fn poll_read(id: &str, key: &str) -> bool {
