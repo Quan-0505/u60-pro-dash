@@ -144,6 +144,16 @@ class PackageTests(Fixtures):
 
 
 class ContractTests(unittest.TestCase):
+    def test_device_build_remaps_paths_and_preserves_custom_flags(self):
+        with patch.dict(os.environ, {'CARGO_TARGET_DIR': 'target with spaces', 'CARGO_HOME': 'cache'}):
+            config = pipeline.device_flags({})
+            flags = json.loads(config[1].split('=', 1)[1])
+            self.assertTrue(any('target with spaces=/u60/target' in f for f in flags))
+            self.assertTrue(any('cache=/u60/cargo' in f for f in flags))
+            for env in ({'RUSTFLAGS': '-C opt-level=s'}, {'CARGO_ENCODED_RUSTFLAGS': '-C\x1fopt-level=s'}):
+                self.assertEqual(pipeline.device_flags(env), [])
+                self.assertEqual(env['CARGO_ENCODED_RUSTFLAGS'].split('\x1f'), ['-C', 'opt-level=s', *flags])
+
     def test_layout_unchanged_and_reordering_changes_symbols(self):
         for source in ('', 'i32', 'i32 a a', 'str[3] title', 'raw x', 'i32[0] a'):
             with self.assertRaises(ValueError):

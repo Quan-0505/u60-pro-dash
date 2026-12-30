@@ -120,10 +120,35 @@ def native(sdk):
     return prefix
 
 
+def build_paths():
+    # rustc applies the last matching prefix. Keep nested build roots more specific.
+    roots = {ROOT: '/u60/src'}
+    target = os.environ.get('CARGO_TARGET_DIR') or os.environ.get('CARGO_BUILD_TARGET_DIR', 'target')
+    for directory, virtual in ((os.environ.get('CARGO_HOME', Path.home() / '.cargo'), '/u60/cargo'),
+                               (target, '/u60/target'),
+                               (os.environ.get('CARGO_BUILD_BUILD_DIR'), '/u60/build')):
+        if directory:
+            path = (SCREEN / directory).absolute()
+            roots[path] = roots[path.resolve()] = virtual
+    return sorted(roots.items(), key=lambda pair: len(pair[0].parts))
+
+
+def device_flags(env):
+    flags = [f'--remap-path-prefix={path}={virtual}' for path, virtual in build_paths()]
+    # A global Rust flag override takes precedence over Cargo's target config.
+    if 'CARGO_ENCODED_RUSTFLAGS' in env or 'RUSTFLAGS' in env:
+        old = env.get('CARGO_ENCODED_RUSTFLAGS', '\x1f'.join(env.get('RUSTFLAGS', '').split()))
+        env['CARGO_ENCODED_RUSTFLAGS'] = '\x1f'.join(([old] if old else []) + flags)
+        return []
+    return ['--config', f'target.{TARGET}.rustflags=' + json.dumps(flags, ensure_ascii=False)]
+
+
 def executable(command):
     # Never pick a stale binary by glob or timestamp.
-    proc = subprocess.run(['cargo', command[0], '--message-format=json-render-diagnostics', *command[1:]],
-                          cwd=SCREEN, stdout=subprocess.PIPE, check=True, timeout=3600)
+    env = os.environ.copy()
+    proc = subprocess.run(['cargo', command[0], *device_flags(env),
+                           '--message-format=json-render-diagnostics', *command[1:]],
+                          cwd=SCREEN, env=env, stdout=subprocess.PIPE, check=True, timeout=3600)
     files = [item['executable'] for item in map(json.loads, proc.stdout.splitlines())
              if item.get('executable') and item['target']['name'] == 'u60-screen']
     if len(files) != 1 or not Path(files[0]).is_file():
@@ -180,4 +205,9 @@ def arm(prefix, out):
 
 
 def release():
-    return executable(['build', *DEVICE])
+    binary = executable(['build', *DEVICE])
+    data = binary.read_bytes()
+    for root, virtual in build_paths():
+        if str(root) != virtual and os.fsencode(root) + b'/' in data:
+            raise ValueError('Build path leaked into the ARM64 binary')
+    return binary
