@@ -542,8 +542,11 @@ const streams = {
     await visible("-86 dBm");
     await visible("12.5 dB");
     await rates("10.0", "1.0");
-    await feed("signal", { ...streams.signal, nr5g_rsrp: -86, network_type: "NO_SERVICE" }, 3);
+    const lost = { ...streams.signal, network_type: "NO_SERVICE", nr5g_rsrp: -86, nr5g_action_band: "n78" };
+    await feed("signal", lost, 3);
+    await visible("No service");
     await page.getByText("-86 dBm", { exact: true }).waitFor({ state: "hidden" });
+    assert.equal(await page.getByText("n78", { exact: true }).count(), 0);
     await feed("signal", streams.signal, 4);
     await visible("China Unicom");
     await page.locator(".language-select").selectOption("zh-Hans");
@@ -558,6 +561,38 @@ const streams = {
       "rate is numeric, not translated protocol",
     );
     await page.locator(".language-select").selectOption("en");
+    const switchStream = async (path) => {
+      await page.evaluate((route) => {
+        window.previousFeed = window.sendSample;
+        location.hash = route;
+      }, path);
+      await page.waitForFunction(() => window.sendSample !== window.previousFeed);
+    };
+    await switchStream("internet/signal");
+    await feed("signal", { ...streams.signal, nr5g_rsrp: -87 }, 2, 4000);
+    await visible("-87 dBm");
+    await feed("signal", lost, 3);
+    await visible("No service");
+    assert.equal(await page.locator("main tbody tr").count(), 0);
+    await feed("signal", { ...streams.signal, nr5g_rsrp: -88 }, 4, 4001);
+    await page.getByText("No service", { exact: true }).first().waitFor({ state: "hidden" });
+    assert.equal(await page.locator("main tbody tr").count(), 0);
+    await feed("signal", { ...streams.signal, nr5g_rsrp: -89 }, 5);
+    await visible("-89 dBm");
+    await switchStream("system/diagnostics");
+    const cpu = page.locator(".stat-grid > div").filter({ has: page.getByText("CPU", { exact: true }) });
+    const checkCPU = async (expected) =>
+      cpu.getByText(expected, { exact: true }).waitFor();
+    await checkCPU("12.0%");
+    await feed("health", { cpu: { overall: null } }, 2);
+    await checkCPU("—");
+    await feed("health", { cpu_pct: 0 }, 3);
+    await checkCPU("0.0%");
+    await feed("health", streams.health, 4, 4001);
+    await checkCPU("—");
+    assert.equal(await page.locator(".cpu-grid progress").count(), 0);
+    await feed("health", streams.health, 5);
+    await checkCPU("12.0%");
     const paths = [
       "wifi/hotspot",
       "wifi/guest",

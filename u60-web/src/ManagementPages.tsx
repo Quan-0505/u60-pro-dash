@@ -1,4 +1,4 @@
-import { PerformanceControls } from "./Operating";
+import { PerformanceControls, useTelemetry } from "./Operating";
 import { useState } from "react";
 import { api, type ObjectData } from "./api";
 import { type Route, go } from "./catalog";
@@ -649,33 +649,30 @@ function Diagnostics({ detail }: { detail?: string }) {
   );
 }
 function Resources() {
-  const cpu = useReading("health"),
-    memory = useResource("/api/memory"),
-    d = memory.data;
+  const { snapshot, health } = useTelemetry();
+  const cpu = snapshot.device.cpu_percent;
+  const cores = health?.cpu?.cores;
+  const memory = useResource("/api/memory");
+  const d = memory.data;
   return (
     <Panel>
       <PanelTitle title="System resources" />
       <ErrorState error={memory.error} />
       <Stats
         items={[
-          [
-            "CPU",
-            cpu?.data?.cpu?.overall !== undefined
-              ? Number(cpu.data.cpu.overall).toFixed(1) + "%"
-              : "—",
-          ],
+          ["CPU", cpu === null ? "—" : cpu.toFixed(1) + "%"],
           ["Available memory", d ? bytes(d.available_kb * 1024) : "—"],
           ["Total memory", d ? bytes(d.total_kb * 1024) : "—"],
         ]}
       />
       <div className="cpu-grid">
-        {(cpu?.data?.cpu?.cores || []).map((core: ObjectData, i: number) => (
+        {(Array.isArray(cores) ? cores : []).map((core: ObjectData, i: number) => (
           <div key={i}>
             <span>CPU {i}</span>
             <progress
               max="100"
               value={
-                typeof core === "number" ? core : (core.usage ?? core.percent)
+                typeof core === "number" ? core : (core?.usage ?? core?.percent)
               }
             />
           </div>

@@ -2,7 +2,7 @@ import {
   FlightModeControl,
   NetworkOptimization,
   ModeOverview,
-  useOperating,
+  useTelemetry,
 } from "./Operating";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -15,7 +15,7 @@ import {
   Wifi,
 } from "lucide-react";
 import { api, type ObjectData } from "./api";
-import { useLive, useReading, useResource } from "./live";
+import { useReading, useResource } from "./live";
 import { carrier, t } from "./i18n";
 import {
   bytes,
@@ -64,27 +64,23 @@ export function useClients() {
 function rate(value: number | null) {
   return value === null ? "—" : ((value * 8) / 1e6).toFixed(1);
 }
+function useCellular() {
+  const { live, snapshot, signal } = useTelemetry();
+  const state = snapshot.device.radio_state;
+  const noService = snapshot.radio.bars === 0;
+  const serving = state === "available" && !noService ? signal : null;
+  const model = cellular.parse(serving ?? {});
+  const mode = state === "airplane"
+    ? t("Airplane mode")
+    : state === "unknown"
+      ? t("Unknown")
+      : noService
+        ? t("No service")
+        : model.mode;
+  return { live, snapshot, model, mode, operator: carrier(serving?.network_provider) };
+}
 export function Overview({ openControls }: { openControls: () => void }) {
-  const operating = useOperating();
-  const live = useLive();
-  const read = (topic: string) =>
-    live.state === "live"
-      ? U60Protocol.freshData(topic, live.readings[topic])
-      : null;
-  const signal = read("signal");
-  const snapshot = U60Protocol.snapshot({
-    operating:
-      operating.available && (!live.readings.operating || read("operating"))
-        ? operating.data
-        : null,
-    signal,
-    traffic: read("traffic"),
-    health: read("health"),
-    battery: read("battery"),
-    charger: read("charger"),
-  });
-  const radioUnavailable = snapshot.device.radio_state !== "available";
-  const airplane = snapshot.device.radio_state === "airplane";
+  const { live, snapshot, model, mode, operator } = useCellular();
   const power = {
     unknown: "Not reported",
     battery: "On battery",
@@ -98,7 +94,6 @@ export function Overview({ openControls }: { openControls: () => void }) {
   const device = useResource("/api/device"),
     usage = useResource("/api/data-usage"),
     clients = useClients();
-  const model = cellular.parse(radioUnavailable ? {} : signal ?? {});
   const budget = usageModel.parse(usage.data || {});
   return (
     <>
@@ -113,16 +108,8 @@ export function Overview({ openControls }: { openControls: () => void }) {
         <div className="connection-topology">
           <div>
             <Globe size={25} />
-            <b>{carrier(radioUnavailable ? undefined : signal?.network_provider)}</b>
-            <Status
-              on={!radioUnavailable && model.hasSignal && snapshot.radio.bars !== 0}
-            >
-              {airplane === true
-                ? t("Airplane mode")
-                : radioUnavailable
-                  ? t("Unknown")
-                  : model.mode}
-            </Status>
+            <b>{operator}</b>
+            <Status on={model.hasSignal}>{mode}</Status>
           </div>
           <span className="topology-link" />
           <div>
@@ -235,15 +222,8 @@ export function Overview({ openControls }: { openControls: () => void }) {
           <PanelTitle title="Connection details" />
           <Definition
             items={[
-              [
-                "Network",
-                airplane
-                  ? t("Airplane mode")
-                  : radioUnavailable
-                    ? t("Unknown")
-                    : model.mode,
-              ],
-              ["Band", model.primary?.band],
+              ["Network", mode],
+              ["Band", model.primary?.band || "—"],
               [
                 "RSRP",
                 snapshot.radio.rsrp_dbm !== null
@@ -603,32 +583,17 @@ export function DevicesPage({ tab }: { tab: string }) {
   );
 }
 export function SignalPage() {
-  const operating = useOperating();
-  const airplane = operating.available
-    ? operating.data?.airplane?.enabled
-    : null;
-  const reading = useReading("signal"),
-    model = cellular.parse(airplane === false ? reading?.data || {} : {});
+  const { live, snapshot, model, mode, operator } = useCellular();
+  const reading = live.readings.signal;
+  const dbm = snapshot.radio.rsrp_dbm;
   return (
     <>
       <Stats
         items={[
-          ["Operator", carrier(reading?.data?.network_provider)],
-          [
-            "Network",
-            airplane === true
-              ? t("Airplane mode")
-              : airplane === false
-                ? model.mode
-                : t("Unknown"),
-          ],
+          ["Operator", operator],
+          ["Network", mode],
           ["Band", model.primary?.band || "—"],
-          [
-            "Signal",
-            model.primary?.rsrp !== null && model.primary
-              ? `${model.primary.rsrp} dBm`
-              : "—",
-          ],
+          ["Signal", dbm === null ? "—" : dbm + " dBm"],
         ]}
       />
       {reading?.error && <Note warning>{reading.error}</Note>}

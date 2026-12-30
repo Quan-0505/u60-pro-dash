@@ -180,6 +180,28 @@ export function useOperating() {
   if (!value) throw new Error("Missing operating context");
   return value;
 }
+export function useTelemetry() {
+  const operating = useOperating();
+  const live = useLive();
+  const read = (topic: string) =>
+    live.state === "live"
+      ? U60Protocol.freshData(topic, live.readings[topic])
+      : null;
+  const signal = read("signal");
+  const health = read("health");
+  const snapshot = U60Protocol.snapshot({
+    operating:
+      operating.available && (!live.readings.operating || read("operating"))
+        ? operating.data
+        : null,
+    signal,
+    traffic: read("traffic"),
+    health,
+    battery: read("battery"),
+    charger: read("charger"),
+  });
+  return { live, snapshot, signal, health };
+}
 export function ProfileIcon({
   profile,
   size = 16,
