@@ -2,7 +2,6 @@
 """Assemble the opt-in split services in a new directory, entirely offline."""
 import argparse
 import hashlib
-import json
 import os
 from pathlib import Path
 import subprocess
@@ -97,14 +96,6 @@ def assemble(out, lab):
         write(src / "review.rs", read(out / "observer/review.rs"))
     write(out / "zte-agent/src/credential.rs", read(out / "u60-screen/src/credential.rs"))
 
-    # Reuse the checked-in generator. Its input validation covers all five locales.
-    catalog = out / "locales/screen.json"
-    screen = json.loads(read(catalog))
-    overrides = json.loads(read(HERE / "locales/screen.json"))
-    if screen.keys() & overrides.keys():
-        raise ValueError("Screen translation already present in the base catalog")
-    screen.update(overrides)
-    catalog.write_bytes((json.dumps(screen, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "scripts/i18n/build.py"],
                    cwd=out, check=True)
 

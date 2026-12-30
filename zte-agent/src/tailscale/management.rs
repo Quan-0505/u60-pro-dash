@@ -84,15 +84,15 @@ mod tests {
                     "serve",
                     "--bg",
                     "--yes",
-                    "--tcp=2027",
-                    "tcp://127.0.0.1:2026"
+                    "--tcp=6061",
+                    "tcp://127.0.0.1:6060"
                 ]
             );
         }
-        let current = json!({"TCP":{"2027":{"TCPForward":"127.0.0.1:2026"}}});
+        let current = json!({"TCP":{"6061":{"TCPForward":"127.0.0.1:6060"}}});
         assert!(commands(&current, HTTP_PORT).unwrap().is_empty());
         let restore = commands(&current, LEGACY_HTTP_PORT).unwrap();
-        assert_eq!(restore[0], ["serve", "--tcp=2027", "off"]);
+        assert_eq!(restore[0], ["serve", "--tcp=6061", "off"]);
         assert_eq!(
             restore[1],
             [
@@ -117,16 +117,16 @@ mod tests {
                     "serve",
                     "--bg",
                     "--yes",
-                    "--tcp=2027",
-                    "tcp://127.0.0.1:2026"
+                    "--tcp=6061",
+                    "tcp://127.0.0.1:6060"
                 ]
             ]
         );
-        let current = json!({"TCP":{"2027":{"TCPForward":"127.0.0.1:2026"}}});
+        let current = json!({"TCP":{"6061":{"TCPForward":"127.0.0.1:6060"}}});
         assert_eq!(
             commands(&current, 20600).unwrap(),
             vec![
-                vec!["serve", "--tcp=2027", "off"],
+                vec!["serve", "--tcp=6061", "off"],
                 vec![
                     "serve",
                     "--bg",
@@ -144,13 +144,33 @@ mod tests {
             json!({"TCP":{"9090":{"TCPForward":"127.0.0.1:8000"},"9091":{"HTTPS":true}}});
         assert_eq!(commands(&unrelated, HTTP_PORT).unwrap().len(), 1);
         for config in [
-            json!({"TCP":{"2027":{"HTTPS":true},"9091":{"TCPForward":"127.0.0.1:9090"}}}),
-            json!({"TCP":{"2026":{"TCPForward":"127.0.0.1:8000"}}}),
-            json!({"TCP":{"2027":{"TCPForward":"127.0.0.1:2026","TerminateTLS":"example"}}}),
+            json!({"TCP":{"6061":{"HTTPS":true},"9091":{"TCPForward":"127.0.0.1:9090"}}}),
+            json!({"TCP":{"6060":{"TCPForward":"127.0.0.1:8000"}}}),
+            json!({"TCP":{"6061":{"TCPForward":"127.0.0.1:6060","TerminateTLS":"example"}}}),
             json!({"TCP":[]}),
             Value::Null,
         ] {
             assert!(commands(&config, HTTP_PORT).is_err());
+        }
+    }
+
+    #[test]
+    fn all_legacy_layouts_keep_owners_and_have_a_reverse_path() {
+        for (old,remote) in [(9090,9091),(2026,2027),(20600,20601)]{
+            let prev=json!({"TCP":{remote.to_string():{"TCPForward":format!("127.0.0.1:{old}")}}});
+            let next=json!({"TCP":{"6061":{"TCPForward":"127.0.0.1:6060"}}});
+            let change=commands(&prev,HTTP_PORT).unwrap();
+            assert_eq!(change.len(),2);
+            assert_eq!(change[0][1],format!("--tcp={remote}"));
+            assert_eq!(change[1][4],"tcp://127.0.0.1:6060");
+            let restore=commands(&next,old).unwrap();
+            assert_eq!(restore[0],["serve","--tcp=6061","off"]);
+            assert_eq!(restore[1][4],format!("tcp://127.0.0.1:{old}"));
+            for port in [old,remote] {
+                let occupied=json!({"TCP":{port.to_string():{"HTTPS":true}}});
+                assert!(commands(&occupied,old).is_err());
+                assert_eq!(commands(&occupied,6060).unwrap().len(),1);
+            }
         }
     }
 }

@@ -1,5 +1,10 @@
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
+#define U60_FRAME_ABI 1
+#define U60_FRAME_SHA256 "289fd6f73dc69d25ea44dbdd0fc302058a0878df80a7c2e878fc7b18d1cd4581"
+#define u60_render u60_render_v1_289fd6f73dc69d25ea44dbdd0fc302058a0878df80a7c2e878fc7b18d1cd4581
+#define u60_render_rgb565 u60_render_rgb565_v1_289fd6f73dc69d25ea44dbdd0fc302058a0878df80a7c2e878fc7b18d1cd4581
 typedef struct {
     int32_t page;
     int32_t theme;
@@ -46,3 +51,49 @@ typedef struct {
     char band[48];
 } Frame;
 _Static_assert(sizeof(Frame)==1316,"frame ABI");
+_Static_assert(_Alignof(Frame)==4,"frame alignment");
+_Static_assert(offsetof(Frame,page)==0,"frame.page");
+_Static_assert(offsetof(Frame,theme)==4,"frame.theme");
+_Static_assert(offsetof(Frame,battery)==8,"frame.battery");
+_Static_assert(offsetof(Frame,brightness)==12,"frame.brightness");
+_Static_assert(offsetof(Frame,charging)==16,"frame.charging");
+_Static_assert(offsetof(Frame,external)==20,"frame.external");
+_Static_assert(offsetof(Frame,bypass)==24,"frame.bypass");
+_Static_assert(offsetof(Frame,airplane)==28,"frame.airplane");
+_Static_assert(offsetof(Frame,data_on)==32,"frame.data_on");
+_Static_assert(offsetof(Frame,online)==36,"frame.online");
+_Static_assert(offsetof(Frame,bars)==40,"frame.bars");
+_Static_assert(offsetof(Frame,registered)==44,"frame.registered");
+_Static_assert(offsetof(Frame,rsrp)==48,"frame.rsrp");
+_Static_assert(offsetof(Frame,sinr10)==52,"frame.sinr10");
+_Static_assert(offsetof(Frame,bandwidth)==56,"frame.bandwidth");
+_Static_assert(offsetof(Frame,clients)==60,"frame.clients");
+_Static_assert(offsetof(Frame,temp)==64,"frame.temp");
+_Static_assert(offsetof(Frame,rate_known)==68,"frame.rate_known");
+_Static_assert(offsetof(Frame,wifi_ready)==72,"frame.wifi_ready");
+_Static_assert(offsetof(Frame,cpu)==76,"frame.cpu");
+_Static_assert(offsetof(Frame,wifi5)==80,"frame.wifi5");
+_Static_assert(offsetof(Frame,split)==84,"frame.split");
+_Static_assert(offsetof(Frame,hst)==88,"frame.hst");
+_Static_assert(offsetof(Frame,roaming)==92,"frame.roaming");
+_Static_assert(offsetof(Frame,rev_chg)==96,"frame.rev_chg");
+_Static_assert(offsetof(Frame,traf_pct)==100,"frame.traf_pct");
+_Static_assert(offsetof(Frame,traf_warn)==104,"frame.traf_warn");
+_Static_assert(offsetof(Frame,ca_cnt)==108,"frame.ca_cnt");
+_Static_assert(offsetof(Frame,sim_slot)==112,"frame.sim_slot");
+_Static_assert(offsetof(Frame,rx)==116,"frame.rx");
+_Static_assert(offsetof(Frame,tx)==308,"frame.tx");
+_Static_assert(offsetof(Frame,carrier)==500,"frame.carrier");
+_Static_assert(offsetof(Frame,ssid)==580,"frame.ssid");
+_Static_assert(offsetof(Frame,today)==660,"frame.today");
+_Static_assert(offsetof(Frame,month)==740,"frame.month");
+_Static_assert(offsetof(Frame,power)==820,"frame.power");
+_Static_assert(offsetof(Frame,radio)==900,"frame.radio");
+_Static_assert(offsetof(Frame,detail)==980,"frame.detail");
+_Static_assert(offsetof(Frame,mihomo)==1060,"frame.mihomo");
+_Static_assert(offsetof(Frame,mesh)==1140,"frame.mesh");
+_Static_assert(offsetof(Frame,rat)==1220,"frame.rat");
+_Static_assert(offsetof(Frame,wifiband)==1244,"frame.wifiband");
+_Static_assert(offsetof(Frame,band)==1268,"frame.band");
+int u60_render(const Frame *,size_t,uint8_t *,size_t);
+int u60_render_rgb565(const Frame *,size_t,uint16_t *,size_t);

@@ -94,6 +94,7 @@ pub struct Claim {
     owner: SessionId,
     digest: u64,
     armed: bool,
+    outcome: Option<Token>,
 }
 
 impl Claim {
@@ -113,6 +114,7 @@ impl Claim {
             owner,
             digest,
             armed: true,
+            outcome: None,
         })
     }
 
@@ -130,15 +132,17 @@ impl Claim {
         !self.armed
     }
 
-    pub fn set(&self, state: Token) {
-        self.once.update(&self.token, self.owner, self.auth.now(), |t| *t = state);
+    pub fn set(&mut self, state: Token) {
+        self.outcome = Some(state);
     }
 }
 
 impl Drop for Claim {
     fn drop(&mut self) {
-        if self.armed {
-            self.set(Token::Fresh);
+        // Replays must wait until the handler has registered its operation or flash.
+        let outcome = if self.armed { Some(Token::Fresh) } else { self.outcome.take() };
+        if let Some(state) = outcome {
+            self.once.update(&self.token, self.owner, self.auth.now(), |t| *t = state);
         }
     }
 }
@@ -479,6 +483,23 @@ mod tests {
         log.clear(other);
         assert!(log.list(other, at(5)).is_empty() && log.list(me, at(5)).len() == 4);
         assert!(log.list(me, at(1 + 12 * 3600)).is_empty());
+    }
+
+    #[test]
+    fn replay_waits_for_the_handler_to_finish_registering_its_result() {
+        let auth = Arc::new(AuthState::new());
+        let me = SessionId::for_test(1);
+        let once = Arc::new(Once::default());
+        for (id, result) in [("sent", Token::Sent(7)), ("failed", Token::Failed(7, 409, "busy".into()))] {
+            once.issue(id.into(), me, auth.now());
+            let mut claim = Claim::take(&once, &auth, id, me, 7).unwrap();
+            claim.disarm();
+            claim.set(result.clone());
+            assert_eq!(once.get(id, me, auth.now()), Some(Token::Sending(7)));
+            assert!(Claim::take(&once, &auth, id, me, 7).is_none());
+            drop(claim);
+            assert_eq!(once.get(id, me, auth.now()), Some(result));
+        }
     }
 
     /// A replay waits for its first post at most `limit` (the slow lane's

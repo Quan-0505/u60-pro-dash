@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Offline Phase 1 gate. Never deploys or publishes."""
+import argparse
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'tools/deploy-kit'))
+import checks
+import package
+import pipeline
+from checks import KIT, PY, ROOT, SCREEN
+
+
+def arguments():
+    cli = argparse.ArgumentParser(description=__doc__)
+    sub = cli.add_subparsers(dest='command', required=True)
+    sub.add_parser('generate', help='regenerate the frame ABI and 5.15 locales')
+    sub.add_parser('check', help='static contracts, publish guard, M9 replay and unit tests')
+    verify = sub.add_parser('verify', help='verify a local archive pair against a trusted digest')
+    verify.add_argument('folder', type=Path)
+    verify.add_argument('--sha256', required=True, help='trusted SHA-256 of manifest.json')
+    for name in ('build', 'test', 'visual', 'gate', 'release'):
+        args = sub.add_parser(name)
+        if name == 'gate':
+            args.add_argument('phase', choices=('p1',))
+        if name != 'test':
+            args.add_argument('--sdk', type=Path)
+        if name in ('test', 'gate', 'release'):
+            args.add_argument('--lab', action='store_true', help='additional isolated Linux fixtures')
+        if name in ('gate', 'release'):
+            args.add_argument('--base', type=Path, required=name == 'release', help='trusted M7 service pair')
+            args.add_argument('--previous', type=Path, help='previous 5.15 payload, otherwise M7')
+            args.add_argument('--previous-init-sha256', help='independent prior init hash')
+    opts = cli.parse_args()
+    if getattr(opts, 'previous', None) or getattr(opts, 'previous_init_sha256', None):
+        if not (opts.base and opts.previous and opts.previous_init_sha256):
+            cli.error('5.15 upgrades require --base, --previous and --previous-init-sha256 together')
+    return opts
+
+
+def tests(filename):
+    result = subprocess.run([*PY, KIT / filename], cwd=ROOT, stderr=subprocess.PIPE, text=True)
+    sys.stderr.write(result.stderr)
+    result.check_returncode()
+    count = re.search(r'Ran (\d+) tests?', result.stderr)
+    if not count or (sys.platform.startswith('linux') and 'skipped=' in result.stderr):
+        raise ValueError(f'Incomplete test suite: {filename}')
+    return int(count[1])
+
+
+def lab_environment():
+    if not sys.platform.startswith('linux') or os.getuid() != 0:
+        raise ValueError('--lab needs Linux isolation privileges. See docs/phase-1.md')
+    if ([n for _, n in socket.if_nameindex()] == ['lo'] and
+            any(l.split()[1:3] == ['/tmp', 'tmpfs'] for l in Path('/proc/mounts').read_text().splitlines())):
+        return
+    if os.getenv('U60_LAB_CHILD') or Path('/tmp') in ROOT.parents:
+        raise ValueError('--lab needs a checkout outside /tmp and a private Linux test environment')
+    os.environ.update(U60_LAB_CHILD='1', TMPDIR='/tmp')
+    setup = ('ip link set lo up && mount -t tmpfs -o mode=1777,size=1500m tmpfs /tmp '
+             '&& exec "$@"')
+    os.execvp('unshare', ['unshare', '--net', '--mount', '--propagation', 'private',
+                          'sh', '-ec', setup, 'u60-lab', *PY, str(ROOT / 'xtask'), *sys.argv[1:]])
+
+
+def fingerprint():
+    return checks.tree_hash(ROOT, checks.inputs())
+
+
+def source_info(prefix, digest):
+    libs = SCREEN / 'native/out'
+    return dict(commit=checks.git('rev-parse', 'HEAD').decode().strip(), inputs_sha256=digest,
+                rustc=pipeline.run(['rustc', '-V']).strip(),
+                gcc=pipeline.run([prefix + 'gcc', '-dumpfullversion']).strip(),
+                target=pipeline.TARGET, sdk_archives={name: checks.sha((libs / name).read_bytes())
+                for name in ('libfreetype.a', 'libz.a', 'libvantage.a')})
+
+
+def main():
+    args = arguments()
+    cmd = args.command
+    if cmd == 'verify':
+        package.verify(args.folder.absolute(), args.sha256)
+        print('OK local archive pair')
+        return
+    if cmd == 'generate':
+        subprocess.run([*PY, 'schema.py'], cwd=SCREEN, check=True)
+        subprocess.run(['node', 'scripts/export-catalog.cjs'], cwd=SCREEN, check=True)
+        checks.i18n.check(write=True)
+        return
+    if os.name == 'posix':
+        os.umask(0o022)
+    if getattr(args, 'lab', False):
+        lab_environment()
+    for key in ('U60_TEST_FRAMES', 'U60_SCREEN_TEST_IMAGES', 'U60_SSH_HOST', 'M5_LAB',
+                'M5_SCREEN_OUTPUT', 'U60_TEST_LEGACY_EDITOR'):
+        os.environ.pop(key, None)
+    os.environ.update(CARGO_NET_OFFLINE='true', npm_config_offline='true')
+    checks.check()
+    suites = {'contracts': tests('test_contracts.py')}
+    with tempfile.TemporaryDirectory(prefix='u60-check-') as tmp:
+        m9 = Path(tmp).resolve() / 'm9'
+        checks.assemble(m9)
+        if cmd == 'check':
+            return
+        if not sys.platform.startswith('linux'):
+            raise ValueError('Use Linux with offline caches for builds and integration tests')
+        complete = cmd in ('gate', 'release')
+        if complete or cmd == 'test':
+            suites['boot_rehearsals'] = tests('test_trial.py')
+        state = ROOT / '.u60-work'
+        state.mkdir(mode=0o700, exist_ok=True)
+        out = Path(tempfile.mkdtemp(prefix=cmd + '-', dir=state))
+        print('Output:', out, flush=True)
+        digest = fingerprint()
+        report = dict(command=cmd, device='not-run', archive='not-requested', source_sha256=digest,
+                      lab=getattr(args, 'lab', False), tests=suites, baseline=checks.baseline()['commit'])
+        if cmd in ('test', 'gate', 'release'):
+            report['host'] = pipeline.host(m9, args.lab)
+        if cmd != 'test':
+            prefix = pipeline.native(args.sdk)
+            if cmd != 'build':
+                report['visual'] = pipeline.arm(prefix, out)
+            if cmd != 'visual':
+                binary = pipeline.release().read_bytes()
+                package.executable(binary)
+                report.update(binary_sha256=checks.sha(binary), source=source_info(prefix, digest))
+                file = out / 'u60-screen'
+                file.write_bytes(binary)
+                file.chmod(0o700)
+        if digest != fingerprint():
+            raise ValueError('Source tree changed during build. No validated output.')
+        if complete and args.base:
+            for folder in [args.base, args.previous]:
+                if folder and (ROOT in folder.resolve().parents or folder.resolve() == ROOT):
+                    raise ValueError('Keep private service material outside the checkout')
+            payload = package.payloads(args.base.absolute(), binary,
+                                       args.previous.absolute() if args.previous else None,
+                                       args.previous_init_sha256)
+            report['archive'] = package.prepare(out / 'pair', payload, report['source'])
+            print('Manifest SHA-256:', report['archive'])
+        (out / 'report.json').write_bytes(package.canonical(report))
+        print('PASS', cmd, '· hardware not run ·', out / 'report.json')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
+        sys.exit(f'FAIL {error}')

@@ -74,11 +74,6 @@ fn text<const N:usize>(dst:&mut [u8;N],value:&str) {
 }
 
 #[cfg(all(target_arch="aarch64",feature="device"))]
-unsafe extern "C" {
-    fn u60_render(input:*const Frame,size:usize,pixels:*mut u8,bytes:usize)->i32;
-    fn u60_render_rgb565(input:*const Frame,size:usize,pixels:*mut u16,count:usize)->i32;
-}
-#[cfg(all(target_arch="aarch64",feature="device"))]
 fn paint(p:&Frame)->Option<Image>{
     let mut pixels=SharedPixelBuffer::<Rgb8Pixel>::new(320,480);
     let buf=pixels.make_mut_bytes();

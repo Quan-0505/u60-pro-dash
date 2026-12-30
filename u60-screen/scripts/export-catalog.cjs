@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Keep the browser design and native feature index in sync. No Node dependency at build time.
+// The M9 catalog has native-only entries. This generator only writes the historical preview.
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -13,21 +13,26 @@ const additions = JSON.parse(fs.readFileSync(path.join(root, 'assets/native-feat
 const preview = "// Generated from assets/native-features.json.\n'use strict';\nwindow.U60Catalog.features.push(..." + JSON.stringify(additions.map(f=>({rows:[],fields:[],actions:[],apis:[],...f})),null,2) + ');\n';
 const previewTarget=path.join(root,'preview','catalog-native.js');
 const navigation = JSON.parse(fs.readFileSync(path.join(root, 'assets/navigation.json'), 'utf8'));
-const groups = navigation.groups;
-const mapped = [...features, ...additions].map(feature => {
-  if (!navigation.features[feature.id]) throw new Error('Missing product navigation: ' + feature.id);
-  return { ...feature, ...navigation.features[feature.id] };
-});
-if (Object.keys(navigation.features).length !== mapped.length) throw new Error('Obsolete product navigation entry');
-const output = JSON.stringify({ groups, features: mapped }, null, 2) + '\n';
-const target = path.join(root, 'assets/catalog.json');
-if (process.argv.includes('--check')) {
-  if (fs.readFileSync(target, 'utf8') !== output || !fs.existsSync(previewTarget) || fs.readFileSync(previewTarget,'utf8') !== preview) {
-    console.error('Catalog changed. Run node u60-screen/scripts/export-catalog.cjs');
-    process.exit(1);
-  }
-} else {
-  fs.writeFileSync(target, output);
-  fs.writeFileSync(previewTarget,preview);
+const {groups, features: native} = JSON.parse(fs.readFileSync(path.join(root, 'assets/catalog.json'), 'utf8'));
+const entries = new Map(native.map(f => [f.id, f]));
+const projected = [...features, ...additions];
+const ids = new Set(projected.map(f => f.id));
+if (entries.size !== native.length || ids.size !== projected.length ||
+    ids.size !== Object.keys(navigation.features).length ||
+    JSON.stringify(groups) !== JSON.stringify(navigation.groups))
+  throw new Error('M9 catalog and navigation differ');
+for (const id of ids) {
+  const entry = entries.get(id), mapping = navigation.features[id];
+  if (!entry || !mapping || Object.entries(mapping).some(([k, value]) => entry[k] !== value))
+    throw new Error('Invalid navigation for ' + id);
 }
-console.log(`${groups.length} groups, ${features.length + additions.length} native feature entries`);
+const extra = native.filter(f => !ids.has(f.id));
+if (extra.length !== 1 || extra[0].id !== 'wifi-master' || extra[0].group !== 'wifi')
+  throw new Error('Unexpected native-only entry');
+if (process.argv.includes('--check')) {
+  if (fs.readFileSync(previewTarget, 'utf8').replace(/\r\n/g, '\n') !== preview)
+    throw new Error('M9 preview is stale');
+} else {
+  fs.writeFileSync(previewTarget, preview);
+}
+console.log(`${groups.length} groups, ${native.length} M9 features, ${ids.size} preview entries`);

@@ -9,7 +9,7 @@
 [![Target](https://img.shields.io/badge/target-aarch64--musl-805ad5?style=flat-square)](u60-screen-515)
 [![System](https://img.shields.io/badge/OpenWrt-23.05.4%20%C2%B7%20Linux%205.15-0b5?style=flat-square)](#-设备与运行环境)
 [![UI](https://img.shields.io/badge/UI-Slint%201.18%20%2B%20Native%20RGB565-2379f4?style=flat-square)](u60-screen-515)
-[![Tests](https://img.shields.io/badge/ARM64%20tests-98%20passed-10b981?style=flat-square)](u60-screen-515)
+[![Tests](https://img.shields.io/badge/ARM64%20tests-99%20baseline-10b981?style=flat-square)](u60-screen-515)
 
 <br>
 
@@ -21,11 +21,11 @@
 
 ## 项目概览
 
-本仓库对应 **中兴 U60 Pro（MU5250）原厂 B 槽 5.15 系统** 当前正在运行的完整定制版本，在保持原厂分区、Wi-Fi 7 与基带驱动稳定不变的前提下，提供整套机身小屏、6060 本地 Web 管理端与 M7/M8/M9 分进程观测服务栈。
+本仓库面向 **中兴 U60 Pro（MU5250）原厂 B 槽 5.15 系统**，在保持原厂分区、Wi-Fi 7 与基带驱动稳定不变的前提下，提供整套机身小屏、6060 本地 Web 管理端与 M7/M8/M9 分进程观测服务栈。
 
 | 目录 | 角色 | 说明 |
 | --- | --- | --- |
-| [`u60-screen-515/`](u60-screen-515/) | **现役融合版小屏（推荐入口）** | 完全自包含的 5.15 融合版小屏源码（7.3.9 风格原生 C 绘图引擎 + 预旋转 RGB565 直推快路径 + Slint 二三级页面 + 方案 C 四宫格真实动态锁屏），通过 98/98 ARM64 单测，可直接独立编译 |
+| [`u60-screen-515/`](u60-screen-515/) | **现役融合版小屏（推荐入口）** | 完全自包含的 5.15 融合版小屏源码（7.3.9 风格原生 C 绘图引擎 + 预旋转 RGB565 直推快路径 + Slint 二三级页面 + 方案 C 四宫格真实动态锁屏），以 99 项 ARM64 单测为保留基线 |
 | [`refactor/`](refactor/) | **M7 / M8 / M9 分进程栈** | `u60d`（M2）、非特权 6060 端口 `u60-web`（M8）、只读发布器 `u60-view`（M7）、`u60-sample/journal/insight`（M4/M42）以及桌面网络中心与线路时段对照（M9） |
 | [`zte-agent/`](zte-agent/) · [`u60-web/`](u60-web/) | **6060 管理核心与前端** | 本地管理代理与 React/Vite Web 管理面板 |
 | [`u60-screen/`](u60-screen/) | **M9 基线小屏** | 供 `refactor/prepare.py` 校验 `base.sha256` 与构建基础分进程版使用 |
@@ -48,29 +48,22 @@
   - **服务小区 / 载波聚合**：完整展示聚合状态、总带宽、PCC 主载波与 SCC 辅载波频段/PCI/ARFCN/带宽/RSRP/RSRQ/SINR/RSSI 及小区与蜂窝 IP 信息；
   - **Mihomo 鉴权与流量套餐**：自动读取本地 `config.yaml` 中的 `secret` 进行 `9090` 端口 Bearer 鉴权；月度流量额度步进与字节换算对齐。
 - **零侵占、可回退**：
-  - 不改原厂分区、不触碰原厂基带/Wi-Fi 7 驱动；独立运行于 `/data/u60-screen-515`，支持 `trial515.sh` 校验安装与随时一键回退原版。
+  - 不改原厂分区、不触碰原厂基带/Wi-Fi 7 驱动；独立运行于 `/data/u60-screen-515`，本地安装包校验版本和摘要，保留上一版及 M7 回退路径。
 
 ---
 
 ## 快速构建与验证
 
-### 1. 构建现役融合版小屏（`u60-screen-515`）
+### 1. 验证现役 5.15 融合版
 
-详细步骤与交叉工具链要求见 [`u60-screen-515/README.md`](u60-screen-515/README.md)：
+以 `u60-screen-515/` 为小屏开发入口，`u60-screen/` 保留给 M9 重建。完整依赖、测试边界和回滚流程见 [Phase 1 验收手册](docs/phase-1.md)，上游关系见 [维护策略](FORK.md)。
 
 ```bash
-cd u60-screen-515
-# 1. 编译原生 C 渲染库（需设置 WORK 指向含 openwrt/staging_dir 与 freetype-musl 的交叉工具链目录）
-bash native/build.sh
-
-# 2. 编译并运行 ARM64 设备端全量单测（98 项）
-cargo test --release --target aarch64-unknown-linux-musl --features device --no-run
-
-# 3. 编译静态发布二进制
-cargo build --release --target aarch64-unknown-linux-musl --features device
+python3 -IB -X utf8 xtask check
+./xtask gate p1 --lab --sdk "$U60_SDK"
 ```
 
-产物：`u60-screen-515/target/aarch64-unknown-linux-musl/release/u60-screen`
+第一条命令校验接口、85 个入口、五语资源、M9 重建和打包保护。第二条在备妥离线依赖的 Linux 编译机上运行宿主机测试、模拟启动、浏览器、QEMU ARM64 和视觉回归，并构建静态程序。结果写入 `.u60-work/`。生成私有安装包与回滚包还需要可信的原始启动文件。所有命令都不会连接设备或发布产物。
 
 ### 2. 验证与重建 M9 分进程栈（`refactor/`）
 

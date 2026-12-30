@@ -1,0 +1,35 @@
+name: 5.15 offline contracts
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check schema, translations, archive verification and M9 assembly
+        run: python3 -IB -X utf8 xtask check
+      - name: Verify synthetic console and retention data
+        env:
+          U60_SSH_HOST: ''
+        run: |
+          node refactor/console/tests/run.cjs
+          python3 -IB -X utf8 refactor/tests/retention.py
+      - name: Check clean regeneration
+        run: |
+          python3 -IB -X utf8 xtask generate
+          git diff --exit-code
+          git diff --check 40fbad347ee2da8fc652a9939d79cba57f53a8dd HEAD

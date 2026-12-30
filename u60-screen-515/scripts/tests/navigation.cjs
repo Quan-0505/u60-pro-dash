@@ -24,6 +24,31 @@ const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),
  await page.evaluate(()=>U60Preview.features.root('apps'));assert.doesNotMatch(await catalog.textContent(),/Tailscale|WireGuard/);
  await page.evaluate(()=>U60Preview.features.group('proxy'));await catalog.getByRole('button',{name:/mihomo/}).click();assert.match(await catalog.textContent(),/运行与配置/);
  await page.evaluate(()=>U60Preview.features.feature('proxy-service'));assert.match(await catalog.textContent(),/运行与配置/);await catalog.getByRole('button',{name:'返回',exact:true}).click();assert.match(await catalog.textContent(),/代理组/);await catalog.getByRole('button',{name:'返回',exact:true}).click();assert.equal(await catalog.locator('h2').textContent(),'代理');await catalog.getByRole('button',{name:'返回',exact:true}).click();assert.equal(await catalog.locator('h2').textContent(),'网络');
- assert.deepEqual(errors,[]);console.log('Native preview navigation: network services, nested pages and back stack passed.');
+ const device = JSON.parse(fs.readFileSync(path.join(root, '../assets/catalog.json'), 'utf8'));
+ const expected = device.features.map(f=>f.id).sort();
+ assert.equal(expected.length,85);
+ for(const mode of ['light','dark']){
+  const visited=await page.evaluate(theme=>{
+   const ui=window.U60Preview, menu=ui.features, host=document.querySelector('#catalog-content');
+   ui.setTheme(theme);
+   return menu.features.map(f=>{
+    menu.group(f.group);
+    const link=[...host.querySelectorAll('.menu-link')].find(b=>b.querySelector('b').textContent===f.title);
+    if(!link)throw new Error('Missing menu link: '+f.id);
+    link.click();
+    if(f.view){
+     if(ui.state.page!==f.view)throw new Error('Wrong static page: '+f.id);
+    }else{
+     if(menu.current()?.id!==f.id||host.querySelector('h2')?.textContent!==f.title)
+      throw new Error('Cannot open: '+f.id);
+     host.querySelector('.back-button').click();
+     if(menu.current()?.id!==f.group)throw new Error('Wrong parent: '+f.id);
+    }
+    return f.id;
+   }).sort();
+  },mode);
+  assert.deepEqual(visited,expected);
+ }
+ assert.deepEqual(errors,[]);console.log('Passed 85 preview entries in both themes and nested navigation.');
  }finally{await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

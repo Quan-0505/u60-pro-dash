@@ -1,6 +1,37 @@
-// Generated from assets/native-features.json.
+// Generated from assets/catalog.json.
 'use strict';
 window.U60Catalog.features.push(...[
+  {
+    "rows": [],
+    "fields": [
+      {
+        "key": "wifi_onoff",
+        "label": "Wi-Fi 总开关",
+        "value": true,
+        "type": "toggle"
+      },
+      {
+        "key": "wifi6_switch",
+        "label": "Wi-Fi 7",
+        "value": true,
+        "type": "toggle"
+      }
+    ],
+    "actions": [
+      {
+        "label": "保存热点设置",
+        "effect": "save"
+      }
+    ],
+    "apis": [
+      "GET /api/wifi/status",
+      "PUT /api/wifi/settings/async"
+    ],
+    "id": "wifi-master",
+    "title": "Wi-Fi 总开关与制式",
+    "group": "wifi",
+    "description": "统一控制无线热点总开关与 Wi-Fi 7。"
+  },
   {
     "rows": [],
     "fields": [],
@@ -31,7 +62,7 @@ window.U60Catalog.features.push(...[
     "id": "proxy-service",
     "title": "运行与配置",
     "group": "mihomo",
-    "description": "管理 mihomo 的运行模式与流量范围。"
+    "description": "管理 Mihomo 的运行模式与流量范围。"
   },
   {
     "rows": [],
@@ -45,7 +76,7 @@ window.U60Catalog.features.push(...[
     "id": "proxy-groups",
     "title": "代理组",
     "group": "mihomo",
-    "description": "选择 mihomo 代理组中的节点。"
+    "description": "选择 Mihomo 代理组中的节点。"
   },
   {
     "rows": [
@@ -114,7 +145,7 @@ window.U60Catalog.features.push(...[
     "id": "agent-update",
     "title": "后台程序更新",
     "group": "system",
-    "description": "检查 agent 的更新、下载进度与回退状态。",
+    "description": "检查后台服务的更新、下载进度与回退状态。",
     "guide": [
       "这里更新的是后台程序。原厂固件升级仍由原厂管理端完成。",
       "自定义网关与官方发布的兼容性需要在安装前核对。"

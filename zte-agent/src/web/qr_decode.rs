@@ -151,8 +151,17 @@ fn run(slot: &'static AtomicBool, cmd: Command, bytes: Vec<u8>, limit: Duration)
 /// child is killed and reaped).
 fn isolated(mut cmd: Command, bytes: Vec<u8>, limit: Duration) -> Result<Vec<String>, Fail> {
     let deadline = Instant::now() + limit;
+    #[cfg(unix)] {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_| Fail::Busy)?;
     let stop = |mut child: std::process::Child| {
+        // SAFETY: the child was placed in its own group at spawn and
+        // has not been reaped, so its group ID cannot have been recycled.
+        #[cfg(unix)] if child.id()>1 && child.id()<=i32::MAX as u32 {
+            unsafe {libc::kill(-(child.id() as i32),libc::SIGKILL);}
+        }
         let _ = child.kill();
         let _ = child.wait();
     };

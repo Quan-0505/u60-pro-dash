@@ -37,8 +37,8 @@
     },
     {
       "id": "wireguard-service",
-      "title": "异地组网",
-      "subtitle": "WireGuard 与 Tailscale",
+      "title": "WireGuard",
+      "subtitle": "隧道与对端",
       "root": "connect",
       "icon": "tailnet"
     },
@@ -135,6 +135,9 @@
     }
   ],
   "features": {
+    "wifi-master": {
+      "group": "wifi"
+    },
     "wifi2": {
       "group": "wifi"
     },

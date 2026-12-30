@@ -11,9 +11,6 @@ msgstr "초 후 다시 시도 가능"
 msgid "60 秒"
 msgstr "60초"
 
-msgid "U60   →   节点小宝   →   目标"
-msgstr "U60 → NodeBaby → 목표"
-
 msgid "U60 · 原生屏幕预览"
 msgstr "U60 · 화면 미리보기"
 
@@ -28,6 +25,9 @@ msgstr "Wi-Fi 설정"
 
 msgid "Wi-Fi 连接卡片"
 msgstr "Wi-Fi 연결 카드"
+
+msgid "WireGuard  /  Tailscale"
+msgstr "WireGuard  /  Tailscale"
 
 msgid "{0} 台设备"
 msgstr "기기 {0}대"
@@ -61,6 +61,9 @@ msgstr "잠금 해제 PIN 변경"
 
 msgid "停止等待"
 msgstr "대기 중지"
+
+msgid "关机"
+msgstr "전원 끄기"
 
 msgid "关闭密码解锁"
 msgstr "PIN 잠금 해제"
@@ -97,6 +100,9 @@ msgstr "균형"
 
 msgid "处理中"
 msgstr "처리 중"
+
+msgid "安全关闭设备电源"
+msgstr "기기 전원을 안전하게 끕니다"
 
 msgid "完成"
 msgstr "완료"
@@ -185,9 +191,6 @@ msgstr "열리지 않은 · 잠금 잠금"
 msgid "未联网"
 msgstr "오프라인"
 
-msgid "本机服务与隧道状态"
-msgstr "로컬 서비스 및 터널 상태"
-
 msgid "本次 "
 msgstr "이번 연결 "
 
@@ -254,6 +257,9 @@ msgstr "배터리 전원"
 msgid "电源与电池"
 msgstr "전원 및 배터리"
 
+msgid "电源选项"
+msgstr "전원 옵션"
+
 msgid "界面主题"
 msgstr "테마"
 
@@ -283,6 +289,9 @@ msgstr "이제 잠겨"
 
 msgid "管理"
 msgstr "관리"
+
+msgid "网关连通性与当前路径"
+msgstr "게이트웨이 연결 상태와 현재 경로"
 
 msgid "自动"
 msgstr "자동"
@@ -328,6 +337,12 @@ msgstr "삭제"
 
 msgid "选择即应用"
 msgstr "선택하면 바로 적용"
+
+msgid "重启设备"
+msgstr "장치 다시 시작"
+
+msgid "重新启动路由器"
+msgstr "라우터를 다시 시작합니다"
 
 msgid "重新连接"
 msgstr "다시 연결"

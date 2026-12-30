@@ -11,9 +11,6 @@ msgstr " 秒后可以重试"
 msgid "60 秒"
 msgstr "60 秒"
 
-msgid "U60   →   节点小宝   →   目标"
-msgstr "U60   →   节点小宝   →   目标"
-
 msgid "U60 · 原生屏幕预览"
 msgstr "U60 · 原生屏幕预览"
 
@@ -28,6 +25,9 @@ msgstr "Wi-Fi 设置"
 
 msgid "Wi-Fi 连接卡片"
 msgstr "Wi-Fi 连接卡片"
+
+msgid "WireGuard  /  Tailscale"
+msgstr "WireGuard  /  Tailscale"
 
 msgid "{0} 台设备"
 msgstr "{0} 台设备"
@@ -61,6 +61,9 @@ msgstr "修改解锁密码"
 
 msgid "停止等待"
 msgstr "停止等待"
+
+msgid "关机"
+msgstr "关机"
 
 msgid "关闭密码解锁"
 msgstr "关闭密码解锁"
@@ -97,6 +100,9 @@ msgstr "均衡"
 
 msgid "处理中"
 msgstr "处理中"
+
+msgid "安全关闭设备电源"
+msgstr "安全关闭设备电源"
 
 msgid "完成"
 msgstr "完成"
@@ -185,9 +191,6 @@ msgstr "未开启 · 仅长按解锁"
 msgid "未联网"
 msgstr "未联网"
 
-msgid "本机服务与隧道状态"
-msgstr "本机服务与隧道状态"
-
 msgid "本次 "
 msgstr "本次 "
 
@@ -254,6 +257,9 @@ msgstr "电池供电"
 msgid "电源与电池"
 msgstr "电源与电池"
 
+msgid "电源选项"
+msgstr "电源选项"
+
 msgid "界面主题"
 msgstr "界面主题"
 
@@ -283,6 +289,9 @@ msgstr "立即锁屏"
 
 msgid "管理"
 msgstr "管理"
+
+msgid "网关连通性与当前路径"
+msgstr "网关连通性与当前路径"
 
 msgid "自动"
 msgstr "自动"
@@ -328,6 +337,12 @@ msgstr "退格"
 
 msgid "选择即应用"
 msgstr "选择即应用"
+
+msgid "重启设备"
+msgstr "重启设备"
+
+msgid "重新启动路由器"
+msgstr "重新启动路由器"
 
 msgid "重新连接"
 msgstr "重新连接"

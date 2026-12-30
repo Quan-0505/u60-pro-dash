@@ -301,7 +301,7 @@ const path = require('node:path');
   assert.ok(footerBottom <= navigationTop, 'bottom navigation must not cover the last content');
   await navigate('dashboard','overview');
 
-  const expectedRoots = ['Dashboard','Network','SMS','Tools','Settings'];
+  const expectedRoots = ['Dashboard','Network','SMS','Tools','OpenWrt','Settings'];
   assert.deepEqual(await page.locator('#primary-navigation .nav-text').allTextContents(),expectedRoots);
   const beforeNavigation = requests.filter(request => request.url.startsWith('/api/dashboard/events')).length;
   await navigate('network','wifi'); assert.ok(await page.locator('#wireless').isVisible());
@@ -440,7 +440,7 @@ const path = require('node:path');
   await page.waitForFunction(() => document.querySelector('#login-dialog').open);
   assert.equal(await page.locator('#hostname').textContent(),'ZTE U60 Pro');
   assert.equal(await page.locator('#client-list').textContent(),'Device data unavailable.');
-  assert.ok(requests.every(request => ['/api/dashboard/events','/api/auth/login','/api/wifi/status','/api/wifi/guest','/api/esim/profiles','/api/esim/enable'].includes(request.url.split('?')[0])),'no polling of individual API readings');
+  assert.ok(requests.every(request => ['/api/dashboard/events','/api/auth/login','/api/wifi/status','/api/wifi/guest','/api/esim/profiles','/api/esim/enable','/api/u60/adb/wired','/api/u60/adb/wireless'].includes(request.url.split('?')[0])),'no polling of individual API readings');
   assert.deepEqual(errors,[]);
   await browser.close(); clearInterval(heartbeat); disconnect(); server.close();
   console.log('Passed: dashboard eSIM ISP switching with confirmation and SSE progress, saved Light/Dark/System themes, system appearance changes, themed phone/tablet/desktop and contrast, five primary tabs, expandable sidebars, routed pages and browser back, state preservation, optional live SMS, LTE and NR carrier aggregation, SA/NSA, no-service and LPM states, retained offline statistics, SSE snapshots and dependency patches, split frames, auth headers and expiry, automatic reconnection, tab visibility, no endpoint polling, 11 responsive viewports, search and session lock.');

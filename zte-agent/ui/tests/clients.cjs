@@ -50,7 +50,10 @@ const {chromium}=require('playwright');
     await go('dashboard/overview');assert.equal(await page.locator('.client-detail-view').isVisible(),false);await go('network/clients');await page.locator('#device-search').fill('Phone');await go('settings/about');await go('network/clients');assert.equal(await page.locator('#device-search').inputValue(),'Phone');await page.locator('#device-search').fill('');
     offline=true;for(const res of streams)res.destroy();await page.waitForFunction(()=>document.querySelector('#stream-state').textContent==='Reconnecting');assert.equal(await metric(phone,'download').textContent(),'—');assert.equal(await metric(phone,'downloadPeak').textContent(),'45.00 Mbps');offline=false;await page.waitForFunction(()=>document.querySelector('#stream-state').textContent==='Live');
     for(const res of streams)res.write('event: auth\ndata: {}\n\n');await page.waitForFunction(()=>document.querySelector('#login-dialog').open);assert.equal(await page.locator('.client-card').count(),0);assert.equal(await page.locator('#client-detail-list').textContent().then(text=>text.includes('fe80::1')),false);
-    assert.deepEqual(requests.filter(item=>!item.url.startsWith('/api/dashboard/events')),[{url:'/api/esim/profiles',method:'GET'}],'overview loads profile inventory once; client readings and animations only use SSE');assert.deepEqual(errors,[]);
+    const initial = ['/api/esim/profiles', '/api/u60/adb/wired', '/api/u60/adb/wireless'];
+    assert.deepEqual(requests.filter(item=>!item.url.startsWith('/api/dashboard/events')),
+      initial.map(url=>({url,method:'GET'})), 'one inventory and ADB probe each, live clients use SSE');
+    assert.deepEqual(errors,[]);
     console.log('Passed: streamed identity, MAC/IPv4/IPv6, confirmed/known devices, distinct current/peak/cap/link rates, zero/missing values, stable animated cards, partial/stalled/offline readings, filters/search, read-only/no polling, lock clearing and both themes at four widths.');
   }finally{await browser.close();clearInterval(heart);for(const res of streams)res.destroy();server.closeAllConnections();server.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

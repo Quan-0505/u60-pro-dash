@@ -62,6 +62,9 @@ msgstr "Change unlock PIN"
 msgid "停止等待"
 msgstr "Stop waiting"
 
+msgid "关机"
+msgstr "Power off"
+
 msgid "关闭密码解锁"
 msgstr "Disable PIN lock"
 
@@ -97,6 +100,9 @@ msgstr "Balanced"
 
 msgid "处理中"
 msgstr "Working"
+
+msgid "安全关闭设备电源"
+msgstr "Safely power off the device"
 
 msgid "完成"
 msgstr "Done"
@@ -254,6 +260,9 @@ msgstr "Battery powered"
 msgid "电源与电池"
 msgstr "Power & battery"
 
+msgid "电源选项"
+msgstr "Power options"
+
 msgid "界面主题"
 msgstr "Theme"
 
@@ -328,6 +337,12 @@ msgstr "Backspace"
 
 msgid "选择即应用"
 msgstr "Settings apply automatically."
+
+msgid "重启设备"
+msgstr "Restart device"
+
+msgid "重新启动路由器"
+msgstr "Restart the router"
 
 msgid "重新连接"
 msgstr "Reconnect"

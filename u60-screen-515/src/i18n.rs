@@ -70,7 +70,7 @@ pub fn translate(source: &str, locale: Locale) -> &str {
     }
     CATALOG
         .get_or_init(|| {
-            serde_json::from_str(include_str!("../../locales/screen.json"))
+            serde_json::from_str(include_str!("../supplement/locales/screen.json"))
                 .expect("validated screen translations")
         })
         .get(source)

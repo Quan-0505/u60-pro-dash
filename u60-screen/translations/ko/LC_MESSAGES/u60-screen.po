@@ -62,6 +62,9 @@ msgstr "잠금 해제 PIN 변경"
 msgid "停止等待"
 msgstr "대기 중지"
 
+msgid "关机"
+msgstr "전원 끄기"
+
 msgid "关闭密码解锁"
 msgstr "PIN 잠금 해제"
 
@@ -97,6 +100,9 @@ msgstr "균형"
 
 msgid "处理中"
 msgstr "처리 중"
+
+msgid "安全关闭设备电源"
+msgstr "기기 전원을 안전하게 끕니다"
 
 msgid "完成"
 msgstr "완료"
@@ -254,6 +260,9 @@ msgstr "배터리 전원"
 msgid "电源与电池"
 msgstr "전원 및 배터리"
 
+msgid "电源选项"
+msgstr "전원 옵션"
+
 msgid "界面主题"
 msgstr "테마"
 
@@ -328,6 +337,12 @@ msgstr "삭제"
 
 msgid "选择即应用"
 msgstr "선택하면 바로 적용"
+
+msgid "重启设备"
+msgstr "장치 다시 시작"
+
+msgid "重新启动路由器"
+msgstr "라우터를 다시 시작합니다"
 
 msgid "重新连接"
 msgstr "다시 연결"

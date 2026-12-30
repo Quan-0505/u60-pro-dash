@@ -12409,5 +12409,530 @@
     "en": "Swipe up to unlock",
     "ja": "上にスワイプして解除",
     "ko": "위로 밀어 잠금 해제"
+  },
+  "WG 为主，TS 为备。每 15 秒读取网关探测记录，具体业务需单独验证。": {
+    "en": "WG is primary and TS is the backup. Gateway probe results refresh every 15 seconds. Check individual services separately.",
+    "zh-Hans": "WG 为主，TS 为备。每 15 秒读取网关探测记录，具体业务需单独验证。",
+    "zh-Hant": "WG 為主，TS 為備。每 15 秒讀取閘道探測記錄，各項服務需另行驗證。",
+    "ja": "WG が主回線、TS が予備回線です。ゲートウェイの確認結果を 15 秒ごとに読み込みます。各サービスの動作は別途確認してください。",
+    "ko": "WG는 기본 경로이고 TS는 예비 경로입니다. 15초마다 게이트웨이 확인 결과를 읽습니다. 각 서비스는 별도로 확인하세요."
+  },
+  "WireGuard  /  Tailscale": {
+    "en": "WireGuard  /  Tailscale",
+    "zh-Hans": "WireGuard  /  Tailscale",
+    "zh-Hant": "WireGuard  /  Tailscale",
+    "ja": "WireGuard  /  Tailscale",
+    "ko": "WireGuard  /  Tailscale"
+  },
+  "关机": {
+    "en": "Power off",
+    "zh-Hans": "关机",
+    "zh-Hant": "關機",
+    "ja": "電源を切る",
+    "ko": "전원 끄기"
+  },
+  "安全关闭设备电源": {
+    "en": "Safely power off the device",
+    "zh-Hans": "安全关闭设备电源",
+    "zh-Hant": "安全關閉裝置電源",
+    "ja": "端末の電源を安全に切ります",
+    "ko": "기기 전원을 안전하게 끕니다"
+  },
+  "电源选项": {
+    "en": "Power options",
+    "zh-Hans": "电源选项",
+    "zh-Hant": "電源選項",
+    "ja": "電源オプション",
+    "ko": "전원 옵션"
+  },
+  "网关连通性与当前路径": {
+    "en": "Gateway reachability and active path",
+    "zh-Hans": "网关连通性与当前路径",
+    "zh-Hant": "閘道連線狀態與目前路徑",
+    "ja": "ゲートウェイの疎通と現在の経路",
+    "ko": "게이트웨이 연결 상태와 현재 경로"
+  },
+  "重新启动路由器": {
+    "en": "Restart the router",
+    "zh-Hans": "重新启动路由器",
+    "zh-Hant": "重新啟動路由器",
+    "ja": "ルーターを再起動します",
+    "ko": "라우터를 다시 시작합니다"
+  },
+  "三地互联": {
+    "en": "Site links",
+    "zh-Hans": "三地互联",
+    "zh-Hant": "三地互連",
+    "ja": "拠点間接続",
+    "ko": "거점 간 연결"
+  },
+  "查看三地的 WireGuard 主路径和 Tailscale 备用路径。": {
+    "en": "View the primary WireGuard and backup Tailscale paths at all three sites.",
+    "zh-Hans": "查看三地的 WireGuard 主路径和 Tailscale 备用路径。",
+    "zh-Hant": "查看三地的 WireGuard 主要路徑與 Tailscale 備援路徑。",
+    "ja": "3 拠点の WireGuard 主回線と Tailscale 予備回線を確認します。",
+    "ko": "세 거점의 WireGuard 기본 경로와 Tailscale 예비 경로를 확인합니다."
+  },
+  "DNS 探测": {
+    "en": "DNS probe",
+    "zh-Hans": "DNS 探测",
+    "zh-Hant": "DNS 探測",
+    "ja": "DNS プローブ",
+    "ko": "DNS 탐색"
+  },
+  "IPv6 跳数限制": {
+    "en": "IPv6 hop limit",
+    "zh-Hans": "IPv6 跳数限制",
+    "zh-Hant": "IPv6 躍點限制",
+    "ja": "IPv6 ホップ制限",
+    "ko": "IPv6 홉 제한"
+  },
+  "仅清理后台服务定义的非必要进程，预览中将展示模拟清理结果。": {
+    "en": "Only nonessential processes identified by the service are stopped. Preview shows simulated results.",
+    "zh-Hans": "仅清理后台服务定义的非必要进程，预览中将展示模拟清理结果。",
+    "zh-Hant": "僅清理後台服務定義的非必要程序，預覽中將顯示模擬清理結果。",
+    "ja": "サービスが不要と判断したプロセスのみ終了します。プレビューには模擬結果が表示されます。",
+    "ko": "백엔드 서비스가 지정한 불필요한 프로세스만 종료합니다. 미리 보기에는 모의 결과가 표시됩니다."
+  },
+  "从 Tailscale 官方稳定版仓库下载 ARM64 安装包，核对 SHA-256 后安装。更新期间隧道中断，使用移动流量。": {
+    "en": "Download the official stable Tailscale ARM64 build and verify its SHA-256 before installing. The update interrupts the tunnel and uses mobile data.",
+    "zh-Hans": "从 Tailscale 官方稳定版仓库下载 ARM64 安装包，核对 SHA-256 后安装。更新期间隧道中断，使用移动流量。",
+    "zh-Hant": "從 Tailscale 官方穩定版倉庫下載 ARM64 安裝包，核對 SHA-256 後安裝。更新期間通道中斷，使用行動數據。",
+    "ja": "Tailscale 公式の ARM64 安定版をダウンロードし、SHA-256 を確認してインストールします。更新中はトンネルが切断され、モバイルデータを使用します。",
+    "ko": "Tailscale 공식 안정 버전의 ARM64 패키지를 내려받고 SHA-256을 검증한 후 설치합니다. 업데이트 중 터널이 끊기며 모바일 데이터가 사용됩니다."
+  },
+  "休眠中": {
+    "en": "Sleeping",
+    "zh-Hans": "休眠中",
+    "zh-Hant": "休眠中",
+    "ja": "スリープ中",
+    "ko": "절전 중"
+  },
+  "休眠等待": {
+    "en": "Waiting to sleep",
+    "zh-Hans": "休眠等待",
+    "zh-Hant": "等待休眠",
+    "ja": "スリープ待機中",
+    "ko": "절전 대기 중"
+  },
+  "僵尸进程": {
+    "en": "Zombie process",
+    "zh-Hans": "僵尸进程",
+    "zh-Hant": "殭屍程序",
+    "ja": "ゾンビプロセス",
+    "ko": "좀비 프로세스"
+  },
+  "内核空闲": {
+    "en": "Kernel idle",
+    "zh-Hans": "内核空闲",
+    "zh-Hant": "核心閒置",
+    "ja": "カーネルアイドル",
+    "ko": "커널 유휴"
+  },
+  "内置卡": {
+    "en": "Internal SIM",
+    "zh-Hans": "内置卡",
+    "zh-Hant": "內建卡",
+    "ja": "内蔵 SIM",
+    "ko": "내장 SIM"
+  },
+  "切换模式可能断开 USB 网络和 ADB。调试模式会向 USB 连接的电脑提供最高管理权限。反向供电使用本机电池。": {
+    "en": "Switching modes may disconnect USB networking and ADB. Debug mode grants the connected computer full device administration access. Reverse charging uses the device battery.",
+    "zh-Hans": "切换模式可能断开 USB 网络和 ADB。调试模式会向 USB 连接的电脑提供最高管理权限。反向供电使用本机电池。",
+    "zh-Hant": "切換模式可能中斷 USB 網路與 ADB。偵錯模式會授予 USB 連接的電腦最高管理權限。反向供電使用本機電池。",
+    "ja": "切り替えると USB ネットワークと ADB が切断される場合があります。デバッグモードでは接続した PC に管理者権限が付与されます。逆充電は本体の電池を使用します。",
+    "ko": "모드를 변경하면 USB 네트워크와 ADB가 끊길 수 있습니다. 디버그 모드는 연결된 컴퓨터에 최고 관리 권한을 부여합니다. 역충전에는 기기 배터리가 사용됩니다."
+  },
+  "启用套餐限额": {
+    "en": "Enable data limit",
+    "zh-Hans": "启用套餐限额",
+    "zh-Hant": "啟用流量上限",
+    "ja": "データ上限を有効にする",
+    "ko": "데이터 한도 사용"
+  },
+  "外置卡槽": {
+    "en": "External SIM slot",
+    "zh-Hans": "外置卡槽",
+    "zh-Hant": "外接卡槽",
+    "ja": "外部 SIM スロット",
+    "ko": "외부 SIM 슬롯"
+  },
+  "密码需要 8–63 个可打印字符；非 WPA3 也可使用 64 位十六进制密钥。": {
+    "en": "Use 8–63 printable characters. For modes other than WPA3 you can also use a 64-digit hexadecimal key.",
+    "zh-Hans": "密码需要 8–63 个可打印字符；非 WPA3 也可使用 64 位十六进制密钥。",
+    "zh-Hant": "密碼需為 8–63 個可列印字元，非 WPA3 也可使用 64 位十六進位金鑰。",
+    "ja": "パスワードには 8～63 文字の印字可能な文字を使用してください。WPA3 以外では 64 桁の 16 進数キーも使用できます。",
+    "ko": "비밀번호는 인쇄 가능한 문자 8~63자여야 합니다. WPA3 이외의 모드에서는 64자리 16진수 키도 사용할 수 있습니다."
+  },
+  "对外供电中": {
+    "en": "Supplying power",
+    "zh-Hans": "对外供电中",
+    "zh-Hant": "對外供電中",
+    "ja": "外部へ給電中",
+    "ko": "외부 전원 공급 중"
+  },
+  "已就绪待安装": {
+    "en": "Ready to install",
+    "zh-Hans": "已就绪待安装",
+    "zh-Hant": "已就緒待安裝",
+    "ja": "インストール可能",
+    "ko": "설치 준비 완료"
+  },
+  "已接入供电端": {
+    "en": "Power source connected",
+    "zh-Hans": "已接入供电端",
+    "zh-Hant": "已連接電源",
+    "ja": "電源接続済み",
+    "ko": "전원 연결됨"
+  },
+  "当前后台服务未提供备份与恢复接口。": {
+    "en": "The current service does not provide backup and restore.",
+    "zh-Hans": "当前后台服务未提供备份与恢复接口。",
+    "zh-Hant": "目前的後台服務未提供備份與還原介面。",
+    "ja": "現在のサービスはバックアップと復元に対応していません。",
+    "ko": "현재 백엔드 서비스는 백업 및 복원을 지원하지 않습니다."
+  },
+  "当前电量": {
+    "en": "Battery level",
+    "zh-Hans": "当前电量",
+    "zh-Hant": "目前電量",
+    "ja": "電池残量",
+    "ko": "현재 배터리 수준"
+  },
+  "打开设备网页管理后台的局域网测速页面。": {
+    "en": "Open the LAN speed test in the web console.",
+    "zh-Hans": "打开设备网页管理后台的局域网测速页面。",
+    "zh-Hant": "開啟裝置網頁管理後台的區域網路測速頁面。",
+    "ja": "Web 管理画面の LAN 速度テストを開きます。",
+    "ko": "웹 관리 화면에서 LAN 속도 테스트를 엽니다."
+  },
+  "按月自动重置": {
+    "en": "Reset monthly",
+    "zh-Hans": "按月自动重置",
+    "zh-Hant": "每月自動重設",
+    "ja": "毎月自動リセット",
+    "ko": "매월 자동 초기화"
+  },
+  "探测中": {
+    "en": "Probing",
+    "zh-Hans": "探测中",
+    "zh-Hant": "探測中",
+    "ja": "確認中",
+    "ko": "탐색 중"
+  },
+  "接收地址 / 号码 / 会话 ID": {
+    "en": "Recipient address / number / conversation ID",
+    "zh-Hans": "接收地址 / 号码 / 会话 ID",
+    "zh-Hant": "接收位址 / 號碼 / 對話 ID",
+    "ja": "宛先アドレス / 番号 / 会話 ID",
+    "ko": "수신 주소 / 번호 / 대화 ID"
+  },
+  "搜索中": {
+    "en": "Searching",
+    "zh-Hans": "搜索中",
+    "zh-Hant": "搜尋中",
+    "ja": "検索中",
+    "ko": "검색 중"
+  },
+  "搜索探测中": {
+    "en": "Searching and probing",
+    "zh-Hans": "搜索探测中",
+    "zh-Hant": "搜尋探測中",
+    "ja": "検索・確認中",
+    "ko": "검색 및 탐색 중"
+  },
+  "新增绑定由 iPhone 配套客户端完成。": {
+    "en": "Use the companion iPhone app to pair new devices.",
+    "zh-Hans": "新增绑定由 iPhone 配套客户端完成。",
+    "zh-Hant": "新增綁定由 iPhone 配套應用程式完成。",
+    "ja": "新規のペアリングは iPhone の専用アプリで行います。",
+    "ko": "새 기기는 iPhone 동반 앱에서 페어링합니다."
+  },
+  "月度套餐额度": {
+    "en": "Monthly data allowance",
+    "zh-Hans": "月度套餐额度",
+    "zh-Hant": "每月流量額度",
+    "ja": "月間データ容量",
+    "ko": "월간 데이터 제공량"
+  },
+  "未就绪": {
+    "en": "Not ready",
+    "zh-Hans": "未就绪",
+    "zh-Hant": "尚未就緒",
+    "ja": "準備中",
+    "ko": "준비되지 않음"
+  },
+  "未接入": {
+    "en": "Disconnected",
+    "zh-Hans": "未接入",
+    "zh-Hant": "未連接",
+    "ja": "未接続",
+    "ko": "연결되지 않음"
+  },
+  "未接入线缆": {
+    "en": "Cable disconnected",
+    "zh-Hans": "未接入线缆",
+    "zh-Hant": "未連接纜線",
+    "ja": "ケーブル未接続",
+    "ko": "케이블 연결 안 됨"
+  },
+  "未检测到 SIM 卡": {
+    "en": "No SIM detected",
+    "zh-Hans": "未检测到 SIM 卡",
+    "zh-Hant": "未偵測到 SIM 卡",
+    "ja": "SIM カード未検出",
+    "ko": "SIM 카드가 감지되지 않음"
+  },
+  "机身屏幕通过本机受控接口访问后台服务。": {
+    "en": "The built-in screen uses a restricted local interface to access the service.",
+    "zh-Hans": "机身屏幕通过本机受控接口访问后台服务。",
+    "zh-Hant": "機身螢幕透過本機受控介面存取後台服務。",
+    "ja": "本体画面は制限されたローカルインターフェイスからサービスにアクセスします。",
+    "ko": "기기 화면은 제한된 로컬 인터페이스를 통해 백엔드 서비스에 접근합니다."
+  },
+  "检查后台服务的更新、下载进度与回退状态。": {
+    "en": "Check service updates, download progress and rollback status.",
+    "zh-Hans": "检查后台服务的更新、下载进度与回退状态。",
+    "zh-Hant": "檢查後台服務的更新、下載進度與回復狀態。",
+    "ja": "サービスの更新、ダウンロードの進行状況、ロールバック状態を確認します。",
+    "ko": "백엔드 서비스 업데이트, 다운로드 진행률 및 롤백 상태를 확인합니다."
+  },
+  "正在下载": {
+    "en": "Downloading",
+    "zh-Hans": "正在下载",
+    "zh-Hant": "正在下載",
+    "ja": "ダウンロード中",
+    "ko": "다운로드 중"
+  },
+  "正在启动": {
+    "en": "Starting",
+    "zh-Hans": "正在启动",
+    "zh-Hant": "正在啟動",
+    "ja": "起動中",
+    "ko": "시작 중"
+  },
+  "正在回退": {
+    "en": "Rolling back",
+    "zh-Hans": "正在回退",
+    "zh-Hant": "正在回復",
+    "ja": "ロールバック中",
+    "ko": "롤백 중"
+  },
+  "正在安装": {
+    "en": "Installing",
+    "zh-Hans": "正在安装",
+    "zh-Hant": "正在安裝",
+    "ja": "インストール中",
+    "ko": "설치 중"
+  },
+  "正在恢复": {
+    "en": "Restoring",
+    "zh-Hans": "正在恢复",
+    "zh-Hant": "正在還原",
+    "ja": "復元中",
+    "ko": "복원 중"
+  },
+  "正在校验": {
+    "en": "Verifying",
+    "zh-Hans": "正在校验",
+    "zh-Hant": "正在驗證",
+    "ja": "検証中",
+    "ko": "검증 중"
+  },
+  "正在检查": {
+    "en": "Checking",
+    "zh-Hans": "正在检查",
+    "zh-Hant": "正在檢查",
+    "ja": "確認中",
+    "ko": "확인 중"
+  },
+  "流量预警阈值": {
+    "en": "Data warning threshold",
+    "zh-Hans": "流量预警阈值",
+    "zh-Hant": "流量警示門檻",
+    "ja": "データ警告のしきい値",
+    "ko": "데이터 경고 기준"
+  },
+  "电源适配器": {
+    "en": "Power adapter",
+    "zh-Hans": "电源适配器",
+    "zh-Hant": "電源轉接器",
+    "ja": "電源アダプター",
+    "ko": "전원 어댑터"
+  },
+  "电芯状态": {
+    "en": "Cell status",
+    "zh-Hans": "电芯状态",
+    "zh-Hant": "電芯狀態",
+    "ja": "電池セルの状態",
+    "ko": "배터리 셀 상태"
+  },
+  "监测中": {
+    "en": "Monitoring",
+    "zh-Hans": "监测中",
+    "zh-Hant": "監測中",
+    "ja": "監視中",
+    "ko": "모니터링 중"
+  },
+  "监测待命": {
+    "en": "Monitor standby",
+    "zh-Hans": "监测待命",
+    "zh-Hant": "監測待命",
+    "ja": "監視待機中",
+    "ko": "모니터링 대기"
+  },
+  "省电静默中": {
+    "en": "Power-saving silence",
+    "zh-Hans": "省电静默中",
+    "zh-Hant": "省電靜默中",
+    "ja": "省電力で休止中",
+    "ko": "절전으로 일시 정지됨"
+  },
+  "磁盘等待": {
+    "en": "Disk wait",
+    "zh-Hans": "磁盘等待",
+    "zh-Hant": "磁碟等待",
+    "ja": "ディスク待ち",
+    "ko": "디스크 대기"
+  },
+  "空闲待命": {
+    "en": "Idle",
+    "zh-Hans": "空闲待命",
+    "zh-Hant": "閒置待命",
+    "ja": "アイドル",
+    "ko": "유휴 대기"
+  },
+  "等待设备授权": {
+    "en": "Waiting for device authorization",
+    "zh-Hans": "等待设备授权",
+    "zh-Hant": "等待裝置授權",
+    "ja": "デバイスの認証待ち",
+    "ko": "기기 승인 대기 중"
+  },
+  "管理 Mihomo 的运行模式与流量范围。": {
+    "en": "Manage Mihomo mode and traffic scope.",
+    "zh-Hans": "管理 Mihomo 的运行模式与流量范围。",
+    "zh-Hant": "管理 Mihomo 的運作模式與流量範圍。",
+    "ja": "Mihomo の動作モードと対象通信を管理します。",
+    "ko": "Mihomo의 작동 모드와 트래픽 범위를 관리합니다."
+  },
+  "线缆连接状态": {
+    "en": "Cable status",
+    "zh-Hans": "线缆连接状态",
+    "zh-Hant": "纜線連接狀態",
+    "ja": "ケーブル接続状態",
+    "ko": "케이블 연결 상태"
+  },
+  "统计周期": {
+    "en": "Accounting period",
+    "zh-Hans": "统计周期",
+    "zh-Hant": "統計週期",
+    "ja": "集計期間",
+    "ko": "집계 기간"
+  },
+  "网页后台：组网与服务 → Mihomo。长配置与订阅可在网页后台编辑；各服务独立运行。": {
+    "en": "Web console → Networking & services → Mihomo. Edit long configurations and subscriptions on the web. Services run independently.",
+    "zh-Hans": "网页后台：组网与服务 → Mihomo。长配置与订阅可在网页后台编辑；各服务独立运行。",
+    "zh-Hant": "網頁後台 → 組網與服務 → Mihomo。長設定與訂閱可在網頁後台編輯，各服務獨立運作。",
+    "ja": "Web 管理画面 → ネットワークとサービス → Mihomo。長い設定やサブスクリプションは Web で編集できます。各サービスは独立して動作します。",
+    "ko": "웹 관리 → 네트워크 및 서비스 → Mihomo에서 긴 설정과 구독을 편집할 수 있습니다. 각 서비스는 독립적으로 실행됩니다."
+  },
+  "自定义接口": {
+    "en": "Custom interface",
+    "zh-Hans": "自定义接口",
+    "zh-Hant": "自訂介面",
+    "ja": "カスタムインターフェイス",
+    "ko": "사용자 지정 인터페이스"
+  },
+  "自定义接口路径": {
+    "en": "Custom interface path",
+    "zh-Hans": "自定义接口路径",
+    "zh-Hant": "自訂介面路徑",
+    "ja": "カスタムインターフェイスのパス",
+    "ko": "사용자 지정 인터페이스 경로"
+  },
+  "自定义目标": {
+    "en": "Custom target",
+    "zh-Hans": "自定义目标",
+    "zh-Hant": "自訂目標",
+    "ja": "カスタムターゲット",
+    "ko": "사용자 지정 대상"
+  },
+  "请在网页管理后台导入": {
+    "en": "Import in the web console",
+    "zh-Hans": "请在网页管理后台导入",
+    "zh-Hant": "請在網頁管理後台匯入",
+    "ja": "Web 管理画面からインポートしてください",
+    "ko": "웹 관리 화면에서 가져오세요"
+  },
+  "超额自动断网": {
+    "en": "Disconnect at data limit",
+    "zh-Hans": "超额自动断网",
+    "zh-Hant": "超額自動斷網",
+    "ja": "上限超過時に自動切断",
+    "ko": "한도 초과 시 자동 연결 해제"
+  },
+  "输入六位十六进制颜色，例如 #2563EB。": {
+    "en": "Enter a six-digit hexadecimal color such as #2563EB.",
+    "zh-Hans": "输入六位十六进制颜色，例如 #2563EB。",
+    "zh-Hant": "輸入六位十六進位色碼，例如 #2563EB。",
+    "ja": "#2563EB などの 6 桁の 16 進数の色を入力してください。",
+    "ko": "#2563EB와 같은 6자리 16진수 색상을 입력하세요."
+  },
+  "远程网页端口": {
+    "en": "Remote web port",
+    "zh-Hans": "远程网页端口",
+    "zh-Hant": "遠端網頁連接埠",
+    "ja": "リモート Web ポート",
+    "ko": "원격 웹 포트"
+  },
+  "连接设备并登录后台服务。": {
+    "en": "Connect to the device and sign in to the service.",
+    "zh-Hans": "连接设备并登录后台服务。",
+    "zh-Hant": "連接裝置並登入後台服務。",
+    "ja": "デバイスに接続し、サービスにログインします。",
+    "ko": "기기에 연결하고 백엔드 서비스에 로그인합니다."
+  },
+  "选择 Mihomo 代理组中的节点。": {
+    "en": "Select a node in a Mihomo proxy group.",
+    "zh-Hans": "选择 Mihomo 代理组中的节点。",
+    "zh-Hant": "選擇 Mihomo 代理群組中的節點。",
+    "ja": "Mihomo プロキシグループのノードを選択します。",
+    "ko": "Mihomo 프록시 그룹에서 노드를 선택합니다."
+  },
+  "重启后台并运行健康检查，屏幕会暂时断开。更新包可能不包含当前定制版的功能，请核对来源和版本。": {
+    "en": "The service will restart and check its health. The screen will disconnect briefly. The update may lack custom features. Verify its source and version.",
+    "zh-Hans": "重启后台并运行健康检查，屏幕会暂时断开。更新包可能不包含当前定制版的功能，请核对来源和版本。",
+    "zh-Hant": "重啟後台並執行健康檢查，螢幕將短暫中斷。更新套件可能缺少目前的自訂功能，請核對來源和版本。",
+    "ja": "サービスを再起動して正常性を確認します。画面は一時的に切断されます。更新には独自機能が含まれない場合があります。提供元とバージョンを確認してください。",
+    "ko": "백엔드 서비스를 다시 시작하고 상태를 점검합니다. 화면 연결이 잠시 끊깁니다. 업데이트에 일부 맞춤 기능이 없을 수 있으니 출처와 버전을 확인하세요."
+  },
+  "需要 PIN 解锁": {
+    "en": "PIN required",
+    "zh-Hans": "需要 PIN 解锁",
+    "zh-Hant": "需要 PIN 解鎖",
+    "ja": "PIN が必要です",
+    "ko": "PIN 필요"
+  },
+  "需要 PUK 解锁": {
+    "en": "PUK required",
+    "zh-Hans": "需要 PUK 解锁",
+    "zh-Hant": "需要 PUK 解鎖",
+    "ja": "PUK が必要です",
+    "ko": "PUK 필요"
+  },
+  "需要登录": {
+    "en": "Sign-in required",
+    "zh-Hans": "需要登录",
+    "zh-Hant": "需要登入",
+    "ja": "ログインが必要です",
+    "ko": "로그인 필요"
+  },
+  "默认网关": {
+    "en": "Default gateway",
+    "zh-Hans": "默认网关",
+    "zh-Hant": "預設閘道",
+    "ja": "デフォルトゲートウェイ",
+    "ko": "기본 게이트웨이"
   }
 }

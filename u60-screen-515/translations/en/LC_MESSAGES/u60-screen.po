@@ -11,9 +11,6 @@ msgstr " seconds until retry"
 msgid "60 秒"
 msgstr "60 seconds"
 
-msgid "U60   →   节点小宝   →   目标"
-msgstr "U60 → NodeBaby → Goals"
-
 msgid "U60 · 原生屏幕预览"
 msgstr "U60 · Screen preview"
 
@@ -28,6 +25,9 @@ msgstr "Wi-Fi"
 
 msgid "Wi-Fi 连接卡片"
 msgstr "Wi-Fi connection card"
+
+msgid "WireGuard  /  Tailscale"
+msgstr "WireGuard  /  Tailscale"
 
 msgid "{0} 台设备"
 msgstr "{0} devices"
@@ -61,6 +61,9 @@ msgstr "Change unlock PIN"
 
 msgid "停止等待"
 msgstr "Stop waiting"
+
+msgid "关机"
+msgstr "Power off"
 
 msgid "关闭密码解锁"
 msgstr "Disable PIN lock"
@@ -97,6 +100,9 @@ msgstr "Balanced"
 
 msgid "处理中"
 msgstr "Working"
+
+msgid "安全关闭设备电源"
+msgstr "Safely power off the device"
 
 msgid "完成"
 msgstr "Done"
@@ -185,9 +191,6 @@ msgstr "Unlocked · Long only by unlocking"
 msgid "未联网"
 msgstr "Offline"
 
-msgid "本机服务与隧道状态"
-msgstr "Local service and tunnel status"
-
 msgid "本次 "
 msgstr "Session "
 
@@ -254,6 +257,9 @@ msgstr "Battery powered"
 msgid "电源与电池"
 msgstr "Power & battery"
 
+msgid "电源选项"
+msgstr "Power options"
+
 msgid "界面主题"
 msgstr "Theme"
 
@@ -283,6 +289,9 @@ msgstr "Lock now"
 
 msgid "管理"
 msgstr "Manage"
+
+msgid "网关连通性与当前路径"
+msgstr "Gateway reachability and active path"
 
 msgid "自动"
 msgstr "Automatic"
@@ -328,6 +337,12 @@ msgstr "Backspace"
 
 msgid "选择即应用"
 msgstr "Settings apply automatically."
+
+msgid "重启设备"
+msgstr "Restart device"
+
+msgid "重新启动路由器"
+msgstr "Restart the router"
 
 msgid "重新连接"
 msgstr "Reconnect"

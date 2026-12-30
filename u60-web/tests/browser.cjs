@@ -1,6 +1,7 @@
 // Integration tests only use an in-memory router, never a connected device.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
+const managed = process.env.U60_TEST_LEGACY_EDITOR === "1";
 const token = "a".repeat(64);
 const wifi = {
   wifi_onoff: "1",
@@ -104,6 +105,8 @@ const fixtures = {
     interface: "wg-test",
     peers: [],
   },
+  "/api/ufi-mihomo/status": { running: true, version: "test-version", mode: "rule" },
+  "/api/nodebaby/status": { running: true, tunnel_present: true },
   "/api/proxy/mihomo/status": {
     installed: true,
     configured: true,
@@ -263,6 +266,7 @@ const streams = {
 (async () => {
   const browser = await chromium.launch({
     headless: true,
+    chromiumSandbox: true,
     ...(process.env.U60_TEST_BROWSER_CHANNEL
       ? { channel: process.env.U60_TEST_BROWSER_CHANNEL }
       : {}),
@@ -569,12 +573,30 @@ const streams = {
     await page.getByRole("button", { name: "Start test", exact: true }).click();
     await page.getByText("Completed", { exact: true }).waitFor();
     await page.evaluate(() => (location.hash = "services/mihomo"));
-    await page.getByLabel("Mode", { exact: true }).selectOption("direct");
-    await page.getByText("Applied and verified", { exact: true }).waitFor();
-    assert.deepEqual(writes.at(-1), {
-      path: "/api/proxy/mihomo/settings",
-      body: { mode: "direct" },
-    });
+    if (managed) {
+      await page.getByLabel("Mode", { exact: true }).selectOption("direct");
+      await page.getByText("Applied and verified", { exact: true }).waitFor();
+      assert.deepEqual(writes.at(-1), {
+        path: "/api/proxy/mihomo/settings",
+        body: { mode: "direct" },
+      });
+    } else {
+      const refresh = page.getByRole("button", { name: "重新读取状态", exact: true });
+      await page.getByText("test-version", { exact: true }).waitFor();
+      await page.getByText("Rule", { exact: true }).waitFor();
+      assert.equal(await page.getByLabel("Mode", { exact: true }).count(), 0);
+      fixtures["/api/ufi-mihomo/status"].mode = "global";
+      await refresh.click();
+      await page.getByText("Global", { exact: true }).waitFor();
+      for (const [service, port] of [["mihomo", "9090"], ["nodebaby", "2333"]]) {
+        await page.evaluate(id => location.hash = "services/" + id, service);
+        const link = page.locator('main a[target="_blank"][href*=":' + port + '/"]');
+        await link.waitFor();
+        assert.equal(await link.getAttribute("rel"), "noopener noreferrer");
+        await refresh.click();
+      }
+      assert.deepEqual(writes, []);
+    }
     await page.evaluate(() => (location.hash = "wifi/hotspot"));
     await page
       .getByLabel("Network name", { exact: true })
@@ -584,41 +606,43 @@ const streams = {
     await page.getByRole("button", { name: "Cancel change" }).click();
     assert.equal(
       writes.length,
-      1,
+      managed ? 1 : 0,
       "cancelled disruptive setting must not be written",
     );
-    // A stale editor may not overwrite values changed by the other screen.
-    await page.evaluate(() => (location.hash = "services/mihomo"));
-    await page.getByLabel("Mode", { exact: true }).waitFor();
-    fixtures["/api/proxy/mihomo/status"].mode = "global";
-    await page.getByLabel("Mode", { exact: true }).selectOption("rule");
-    await page
-      .getByText(
-        "Settings changed elsewhere. Review the current values before trying again.",
-        { exact: true },
-      )
-      .waitFor();
-    assert.equal(writes.length, 1);
-    await page
-      .getByText("Discard draft and read current values", { exact: true })
-      .click();
-    await page.waitForTimeout(100);
-    assert.equal(
-      await page.getByLabel("Mode", { exact: true }).inputValue(),
-      "global",
-    );
-    // Accepted writes without matching readback must not report success or retry.
-    ignoreWrite = true;
-    await page.getByLabel("Mode", { exact: true }).selectOption("rule");
-    await page
-      .getByText("The router has not confirmed the change.", { exact: true })
-      .waitFor();
-    assert.equal(writes.length, 2);
-    ignoreWrite = false;
+    if (managed) {
+      // A stale editor may not overwrite values changed by the other screen.
+      await page.evaluate(() => (location.hash = "services/mihomo"));
+      await page.getByLabel("Mode", { exact: true }).waitFor();
+      fixtures["/api/proxy/mihomo/status"].mode = "global";
+      await page.getByLabel("Mode", { exact: true }).selectOption("rule");
+      await page
+        .getByText(
+          "Settings changed elsewhere. Review the current values before trying again.",
+          { exact: true },
+        )
+        .waitFor();
+      assert.equal(writes.length, 1);
+      await page
+        .getByText("Discard draft and read current values", { exact: true })
+        .click();
+      await page.waitForTimeout(100);
+      assert.equal(
+        await page.getByLabel("Mode", { exact: true }).inputValue(),
+        "global",
+      );
+      // Accepted writes without matching readback must not report success or retry.
+      ignoreWrite = true;
+      await page.getByLabel("Mode", { exact: true }).selectOption("rule");
+      await page
+        .getByText("The router has not confirmed the change.", { exact: true })
+        .waitFor();
+      assert.equal(writes.length, 2);
+      ignoreWrite = false;
+    }
     await page.evaluate(() => (location.hash = "lan/dns"));
     await page.getByLabel("Mode", { exact: true }).selectOption("doh");
     await page.waitForTimeout(100);
-    assert.equal(writes.length, 2, "incomplete resolver may not be applied");
+    assert.equal(writes.length, managed ? 2 : 0, "incomplete resolver may not be applied");
     await page
       .getByLabel("DoH endpoint", { exact: true })
       .fill("https://dns.example.test/dns-query");
@@ -632,22 +656,24 @@ const streams = {
       await page.getByLabel("Metric 2", { exact: true }).inputValue(),
       "clients",
     );
-    await page.evaluate(
-      () => (location.hash = "services/mihomo/configuration"),
-    );
-    await page
-      .getByLabel("YAML / JSON", { exact: true })
-      .fill("# private draft\nproxies: []\nrules: []\n");
-    await page.evaluate(() => (location.hash = "overview"));
-    await page.waitForTimeout(50);
-    await page.evaluate(
-      () => (location.hash = "services/mihomo/configuration"),
-    );
-    assert(
-      (
-        await page.getByLabel("YAML / JSON", { exact: true }).inputValue()
-      ).startsWith("# private draft"),
-    );
+    if (managed) {
+      await page.evaluate(
+        () => (location.hash = "services/mihomo/configuration"),
+      );
+      await page
+        .getByLabel("YAML / JSON", { exact: true })
+        .fill("# private draft\nproxies: []\nrules: []\n");
+      await page.evaluate(() => (location.hash = "overview"));
+      await page.waitForTimeout(50);
+      await page.evaluate(
+        () => (location.hash = "services/mihomo/configuration"),
+      );
+      assert(
+        (
+          await page.getByLabel("YAML / JSON", { exact: true }).inputValue()
+        ).startsWith("# private draft"),
+      );
+    }
     await page.evaluate(() => (location.hash = "overview"));
     for (const [locale, name] of [
       ["zh-Hant", "中國聯通"],
@@ -849,9 +875,12 @@ const streams = {
       .click();
     await page.getByRole("button", { name: "Stop waiting", exact: true }).waitFor();
     await page.evaluate(() => (location.hash = "services/mihomo"));
-    await page.getByLabel("Mode", { exact: true }).waitFor();
+    const otherControl = managed
+      ? page.getByLabel("Mode", { exact: true })
+      : page.getByRole("button", { name: "重新读取状态", exact: true });
+    await otherControl.waitFor();
     assert.equal(
-      await page.getByLabel("Mode", { exact: true }).isEnabled(),
+      await otherControl.isEnabled(),
       true,
       "leaving an in-flight Wi-Fi change must not lock other pages",
     );
@@ -884,13 +913,13 @@ const streams = {
     }
     await page.locator(".language-select").selectOption("zh-Hans");
     await page.screenshot({
-      path: "/tmp/u60-operating-web-mobile-network.png",
+      path: require("node:os").tmpdir() + "/u60-operating-web-mobile-network.png",
       fullPage: true,
     });
     await page.evaluate(() => (location.hash = "system/power"));
     await page.getByText("性能模式", { exact: true }).waitFor();
     await page.screenshot({
-      path: "/tmp/u60-operating-web-power.png",
+      path: require("node:os").tmpdir() + "/u60-operating-web-power.png",
       fullPage: true,
     });
     await page.locator(".language-select").selectOption("en");
@@ -907,12 +936,12 @@ const streams = {
       content: '[data-service="mihomo"] { display: none !important; }',
     });
     await page.screenshot({
-      path: "/tmp/u60-react-home-mobile.png",
+      path: require("node:os").tmpdir() + "/u60-react-home-mobile.png",
       fullPage: true,
     });
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.screenshot({
-      path: "/tmp/u60-react-home-desktop.png",
+      path: require("node:os").tmpdir() + "/u60-react-home-desktop.png",
       fullPage: true,
     });
     await page.getByRole("button", { name: "Dark mode", exact: true }).click();
@@ -920,7 +949,7 @@ const streams = {
     await page.getByText("中国联通", { exact: true }).waitFor();
     await page.waitForTimeout(200);
     await page.screenshot({
-      path: "/tmp/u60-react-home-dark.png",
+      path: require("node:os").tmpdir() + "/u60-react-home-dark.png",
       fullPage: true,
     });
     await page.setViewportSize({ width: 768, height: 1024 });

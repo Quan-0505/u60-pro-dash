@@ -226,9 +226,6 @@ diff --git a/zte-agent/ui/controls.js b/zte-agent/ui/controls.js
 diff --git a/zte-agent/ui/dashboard.css b/zte-agent/ui/dashboard.css
 --- a/zte-agent/ui/dashboard.css
 +++ b/zte-agent/ui/dashboard.css
-@@ -2267 +2267 @@
--    grid-template-columns: repeat(5, minmax(0, 1fr));
-+    grid-template-columns: repeat(6, minmax(0, 1fr));
 @@ -3408,0 +3409 @@
 +/* @u60-overview */
 diff --git a/zte-agent/ui/dashboard.js b/zte-agent/ui/dashboard.js

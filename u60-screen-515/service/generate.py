@@ -1,6 +1,7 @@
 """Build a B-only, reversible screen override from the exact local M7 service pair."""
 from pathlib import Path
 from hashlib import sha256
+import re
 import sys
 
 OLD_BIN = "9fe5b8b31f9bfe11e134f8f79bc5e2ae501f627ce50d2a01cdbcff6cdb744595"
@@ -9,13 +10,18 @@ OLD_DISPLAY = "2afbcfe40d966f139c70709571cf65e392e118fac091da3cb4c8c70c5fa2992d"
 def digest(s):
     return sha256(s).hexdigest()
 
-def render(init, display, binary):
+HOME = '/data/u60-screen-515'
+M7 = '/data/u60-m7'
+
+
+def render(init, display, binary, *, home=HOME, previous=None):
     if digest(init)!=OLD_INIT or digest(display)!=OLD_DISPLAY:
         raise ValueError("Expect original 20261225 M7 startup files")
     if binary[:6]!=b'\x7fELF\x02\x01' or binary[18:20]!=b'\xb7\x00':
         raise ValueError('Expect a 64-bit ARM screen executable')
-    old='/data/u60-m7'
-    home='/data/u60-screen-515'
+    if home not in (HOME, HOME + '/versions/' + digest(binary)):
+        raise ValueError('Unrecognized screen slot')
+    old=M7
     sh=display.decode()
     # procd retries the same command on crash, so check the marker in the
     # display script as well. Only a full SHA match may start either binary.
@@ -63,14 +69,23 @@ fi'''.replace('@HOME@',home).replace('@NEW_SYMBOL@',digest(binary)).replace('@OL
     first=base.index('    if [ ! -L "$h" ]')
     end=base.index('    elif h=/data/u60-m5/theme')
     newbranch=base[first:end].replace(OLD_BIN,digest(binary)).replace(OLD_DISPLAY,digest(sb))
-    newbranch=newbranch.replace('    if [ ! -L "$h" ]',"""    if h=/data/u60-screen-515 && [ "$(uname -r)" = 5.15.170-perf ] &&
+    newbranch=newbranch.replace('    if [ ! -L "$h" ]',"""    if h=@SLOT@ && [ "$(uname -r)" = 5.15.170-perf ] &&
         [ "$(/sbin/abctl --boot_slot)" = _b ] && [ -f "$h/enabled" ] &&
         [ ! -L "$h/enabled" ] && [ ! -e "$h/failed" ] &&
         { grep -qx persist "$h/enabled" || [ "$(cat "$h/enabled")" = "$(cat /proc/sys/kernel/random/boot_id)" ]; } &&
-        [ ! -L "$h" ]""")
-    out=base[:first]+newbranch+base[first:].replace('    if [ ! -L "$h" ]', '    elif h=/data/u60-m7 && [ ! -L "$h" ]',1)
+        [ ! -L "$h" ]""".replace('@SLOT@',home))
+    fallback = ''
+    if previous:
+        prior, prev_bin, prev_display = previous
+        if prior == home or not re.fullmatch(HOME + r'(?:/versions/[0-9a-f]{64})?', prior):
+            raise ValueError('Invalid previous slot')
+        if not all(re.fullmatch('[0-9a-f]{64}', h) for h in (prev_bin, prev_display)):
+            raise ValueError('Invalid previous hashes')
+        fallback = (newbranch.replace('    if h=' + home, '    elif h=' + prior, 1)
+                    .replace(digest(binary),prev_bin).replace(digest(sb),prev_display))
+    out=base[:first]+newbranch+fallback+base[first:].replace('    if [ ! -L "$h" ]', '    elif h=/data/u60-m7 && [ ! -L "$h" ]',1)
     for h in (digest(sb),digest(binary),OLD_DISPLAY,OLD_BIN):
-        if out.count(h)!=1:raise ValueError('Unexpected digest count')
+        if out.count('= '+h+' ]')!=1:raise ValueError('Unexpected digest count')
     if out.count('procd_open_instance')!=1:raise ValueError('Duplicate service')
     return {'display.sh':sb, 'u60-native-dash':out.encode(), 'm7-init':init}
 

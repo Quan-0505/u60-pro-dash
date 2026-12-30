@@ -1,2 +1,14 @@
 # Vendored Datastar bundle: byte-identical to upstream (SHA-256 pinned in zte-agent/build.rs).
 zte-agent/src/web/assets/*.js -text
+/xtask text eol=lf
+/tools/deploy-kit/** text eol=lf
+/u60-screen/**/*.po text eol=lf
+/u60-screen-515/**/*.sh text eol=lf
+/u60-screen-515/**/*.py text eol=lf
+/u60-screen-515/**/*.po text eol=lf
+/u60-screen-515/**/*.rs text eol=lf
+/u60-screen-515/native/frame.h text eol=lf
+/u60-screen-515/frame-v1.json text eol=lf
+/u60-screen-515/frame.schema text eol=lf
+/refactor/patches/*.patch text eol=lf
+/refactor/base.sha256 text eol=lf

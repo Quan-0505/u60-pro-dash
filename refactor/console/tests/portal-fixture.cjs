@@ -37,7 +37,7 @@ const exe=[
 ].find(p=>fs.existsSync(p));
 async function browser(){
   const {chromium}=require(require.resolve('playwright',{paths:[path.resolve(root,'../u60-web'),__dirname]}));
-  return chromium.launch({headless:true,chromiumSandbox:true,executablePath:exe,
+  return chromium.launch({headless:true,chromiumSandbox:true,executablePath:exe || chromium.executablePath(),
     args:['--disable-background-networking','--disable-component-update','--no-proxy-server',
           '--host-resolver-rules=MAP * ~NOTFOUND','--no-first-run']});
 }

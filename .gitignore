@@ -1,4 +1,9 @@
 /target
+/.ai-handoff.lock
+/HANDOFF.md
+/.u60-sdk/
+/.u60-work/
+/dist/
 .claude/
 .agents/
 skills-lock.json

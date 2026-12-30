@@ -87,7 +87,11 @@ const path = require('node:path');
   expectedProfileReads++;
   await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});document.dispatchEvent(new Event('visibilitychange'));});await page.waitForFunction(()=>document.querySelector('#stream-state').textContent==='Live');
   data.speed.rx_speed+=125000;push(['speed']);await page.waitForFunction(()=>document.querySelector('#download').hasAttribute('data-number-animating'));for(const stream of streams)stream.write('event: auth\ndata: {}\n\n');await page.waitForFunction(()=>document.querySelector('#login-dialog').open);await settled();await page.waitForTimeout(450);assert.equal(await page.locator('#download').textContent(),'—','no animation can restore values after locking');assert.equal(await page.locator('#diagnostic-health dd').first().textContent(),'—');
-  assert.deepEqual(requests.filter(url=>!url.startsWith('/api/dashboard/events')),Array(expectedProfileReads).fill('/api/esim/profiles'),'only explicit overview visits and reconnection read profiles; animations add no requests or polling');assert.deepEqual(errors,[]);
+  const expected = Array(expectedProfileReads).fill('/api/esim/profiles');
+  expected.splice(1, 0, '/api/u60/adb/wired', '/api/u60/adb/wireless');
+  assert.deepEqual(requests.filter(url=>!url.startsWith('/api/dashboard/events')),expected,
+    'only initial ADB probes and profile visits, animations add no polling');
+  assert.deepEqual(errors,[]);
   await browser.close();clearInterval(heartbeat);for(const stream of streams)stream.destroy();server.close();
   console.log('Passed: real-value digit rolls, immediate current text and accessible labels, stable line height, unchanged and interrupted SSE updates, unit changes, stable carrier/sensor/process nodes, IDs and inputs excluded, reduced-motion changes, hidden tabs, lock cancellation, no added requests, and both themes across phone/tablet/desktop.');
 })().catch(error=>{console.error(error);process.exit(1);});

@@ -93,3 +93,54 @@ impl Default for Frame {
     }}
 }
 const _: [();1316] = [(); std::mem::size_of::<Frame>()];
+const _: [();4] = [(); std::mem::align_of::<Frame>()];
+const _: [();0] = [(); std::mem::offset_of!(Frame, page)];
+const _: [();4] = [(); std::mem::offset_of!(Frame, theme)];
+const _: [();8] = [(); std::mem::offset_of!(Frame, battery)];
+const _: [();12] = [(); std::mem::offset_of!(Frame, brightness)];
+const _: [();16] = [(); std::mem::offset_of!(Frame, charging)];
+const _: [();20] = [(); std::mem::offset_of!(Frame, external)];
+const _: [();24] = [(); std::mem::offset_of!(Frame, bypass)];
+const _: [();28] = [(); std::mem::offset_of!(Frame, airplane)];
+const _: [();32] = [(); std::mem::offset_of!(Frame, data_on)];
+const _: [();36] = [(); std::mem::offset_of!(Frame, online)];
+const _: [();40] = [(); std::mem::offset_of!(Frame, bars)];
+const _: [();44] = [(); std::mem::offset_of!(Frame, registered)];
+const _: [();48] = [(); std::mem::offset_of!(Frame, rsrp)];
+const _: [();52] = [(); std::mem::offset_of!(Frame, sinr10)];
+const _: [();56] = [(); std::mem::offset_of!(Frame, bandwidth)];
+const _: [();60] = [(); std::mem::offset_of!(Frame, clients)];
+const _: [();64] = [(); std::mem::offset_of!(Frame, temp)];
+const _: [();68] = [(); std::mem::offset_of!(Frame, rate_known)];
+const _: [();72] = [(); std::mem::offset_of!(Frame, wifi_ready)];
+const _: [();76] = [(); std::mem::offset_of!(Frame, cpu)];
+const _: [();80] = [(); std::mem::offset_of!(Frame, wifi5)];
+const _: [();84] = [(); std::mem::offset_of!(Frame, split)];
+const _: [();88] = [(); std::mem::offset_of!(Frame, hst)];
+const _: [();92] = [(); std::mem::offset_of!(Frame, roaming)];
+const _: [();96] = [(); std::mem::offset_of!(Frame, rev_chg)];
+const _: [();100] = [(); std::mem::offset_of!(Frame, traf_pct)];
+const _: [();104] = [(); std::mem::offset_of!(Frame, traf_warn)];
+const _: [();108] = [(); std::mem::offset_of!(Frame, ca_cnt)];
+const _: [();112] = [(); std::mem::offset_of!(Frame, sim_slot)];
+const _: [();116] = [(); std::mem::offset_of!(Frame, rx)];
+const _: [();308] = [(); std::mem::offset_of!(Frame, tx)];
+const _: [();500] = [(); std::mem::offset_of!(Frame, carrier)];
+const _: [();580] = [(); std::mem::offset_of!(Frame, ssid)];
+const _: [();660] = [(); std::mem::offset_of!(Frame, today)];
+const _: [();740] = [(); std::mem::offset_of!(Frame, month)];
+const _: [();820] = [(); std::mem::offset_of!(Frame, power)];
+const _: [();900] = [(); std::mem::offset_of!(Frame, radio)];
+const _: [();980] = [(); std::mem::offset_of!(Frame, detail)];
+const _: [();1060] = [(); std::mem::offset_of!(Frame, mihomo)];
+const _: [();1140] = [(); std::mem::offset_of!(Frame, mesh)];
+const _: [();1220] = [(); std::mem::offset_of!(Frame, rat)];
+const _: [();1244] = [(); std::mem::offset_of!(Frame, wifiband)];
+const _: [();1268] = [(); std::mem::offset_of!(Frame, band)];
+#[cfg(all(target_arch="aarch64",feature="device"))]
+unsafe extern "C" {
+    #[link_name = "u60_render_v1_289fd6f73dc69d25ea44dbdd0fc302058a0878df80a7c2e878fc7b18d1cd4581"]
+    fn u60_render(input:*const Frame,size:usize,pixels:*mut u8,bytes:usize)->i32;
+    #[link_name = "u60_render_rgb565_v1_289fd6f73dc69d25ea44dbdd0fc302058a0878df80a7c2e878fc7b18d1cd4581"]
+    fn u60_render_rgb565(input:*const Frame,size:usize,pixels:*mut u16,count:usize)->i32;
+}

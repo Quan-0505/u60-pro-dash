@@ -41,7 +41,7 @@ const fixed={
     'referrer-policy':'no-referrer','permissions-policy':'camera=(), geolocation=(), microphone=(), usb=()'
 };
 async function launch({headless=false,role='viewer',session=new Session(role),viewport=null}={}){
-    if(!chromiumFile)throw new Error('browser');
+    if(!chromiumFile && !headless)throw new Error('browser');
     const {chromium}=require(require.resolve('playwright', {
         paths:[path.resolve(__dirname, '../../../u60-web'), __dirname]
     }));
@@ -49,7 +49,7 @@ async function launch({headless=false,role='viewer',session=new Session(role),vi
     for(const [key,[file,type]] of Object.entries(mime)){
         assets[key]={contentType:type,body:fs.readFileSync(path.join(__dirname,'..','ui',file))};
     }
-    const browser=await chromium.launch({headless,executablePath:chromiumFile,chromiumSandbox:true,
+    const browser=await chromium.launch({headless,executablePath:chromiumFile || chromium.executablePath(),chromiumSandbox:true,
         args:['--disable-background-networking','--disable-components','--disable-component-update',
             '--disable-default-apps','--no-first-run','--disable-sync','--disable-extensions',
             '--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND','--window-size=1380,940','--disable-notifications']});
