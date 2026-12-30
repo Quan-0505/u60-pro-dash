@@ -27,6 +27,12 @@ jobs:
           cargo test --locked -p core-protocol --lib
           cargo build --locked -p core-protocol --example contract
           node core-protocol/tests/parity.cjs target/debug/examples/contract
+      - name: Verify HAL, mock, firmware profiles and the 85 page bindings
+        run: |
+          cargo fmt --check -p hal-device -p adapter-firmware
+          cargo test --locked -p hal-device --lib
+          cargo test --locked -p hal-device -p adapter-firmware --all-features --lib
+          python3 -IB -X utf8 xtask capabilities
       - name: Verify synthetic console and retention data
         env:
           U60_SSH_HOST: ''

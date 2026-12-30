@@ -14,8 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const WIDTH: usize = 320;
-pub const HEIGHT: usize = 480;
+pub use hal_device::{HEIGHT, WIDTH};
 
 struct SoftwarePlatform {
     window: Rc<MinimalSoftwareWindow>,

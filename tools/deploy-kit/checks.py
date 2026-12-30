@@ -56,6 +56,25 @@ def inventory():
     return features
 
 
+def capabilities(manifest):
+    if manifest.get('version') != 1 or not isinstance(manifest.get('groups'), list):
+        raise ValueError('Unexpected capability manifest')
+    ids = []
+    for row in manifest['groups']:
+        if (set(row) != {'capability', 'pages', '5.15', '7.3.9', 'mock'}
+                or not isinstance(row['pages'], list) or not row['pages']
+                or row['5.15'] not in ('local', 'agent', 'probe')
+                or row['7.3.9'] not in ('local', 'read_only', 'unavailable')
+                or row['mock'] not in ('local', 'simulated', 'catalog')):
+            raise ValueError('Unexpected capability binding')
+        ids.extend(row['pages'])
+    if len(ids) != len(set(ids)) or set(ids) != set(inventory()):
+        raise ValueError('Capability manifest and screen catalog disagree')
+    digest = sha(json.dumps(manifest, sort_keys=True, separators=(',', ':')).encode())
+    if digest != baseline()['capabilities_v1']:
+        raise ValueError('Unreviewed capability change')
+
+
 def git(*args):
     return subprocess.check_output(['git', *args], cwd=ROOT)
 

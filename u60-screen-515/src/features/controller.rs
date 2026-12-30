@@ -1,6 +1,7 @@
 //! Serial reads and explicit, single-use writes. An interrupted write is never retried.
 use super::*;
-use crate::agent::Agent;
+use crate::agent::{Agent, CAPABILITIES};
+use adapter_firmware::{CapabilitySet, DeviceAdapter, Mock};
 use std::{
     collections::VecDeque,
     sync::atomic::{AtomicU64, Ordering},
@@ -49,6 +50,7 @@ struct AsyncApply {
     status_path: &'static str,
 }
 pub struct Controller {
+    source: CapabilitySet,
     pub id: String,
     pub page: Page,
     pub notice: String,
@@ -86,6 +88,7 @@ pub struct Controller {
 impl Default for Controller {
     fn default() -> Self {
         Self {
+            source: CAPABILITIES,
             id: String::new(),
             page: Page::default(),
             notice: String::new(),
@@ -127,11 +130,13 @@ impl Controller {
         let Some(samples) = super::demo::timeline(id) else {
             return false;
         };
-        self.open(id);
-        self.queue.clear();
+        self.cancel();
+        self.id = id.into();
+        self.source = Mock::CAPABILITIES;
+        self.reads.clear();
         self.telemetry = Default::default();
         let now = Instant::now();
-        for (i, sample) in samples.into_iter().enumerate() {
+        for (i, sample) in samples.enumerate() {
             let charts = super::telemetry::charts(id, &sample);
             let sources = sample.keys().cloned().collect::<Vec<_>>();
             self.telemetry.record(
@@ -142,9 +147,6 @@ impl Controller {
             self.data = sample;
         }
         self.finish_reads();
-        for action in &mut self.page.actions {
-            action.enabled = false;
-        }
         self.notice = crate::i18n::tr("当前读数为演示数据。").into();
         true
     }
@@ -153,6 +155,7 @@ impl Controller {
             self.telemetry = Default::default();
         }
         self.cancel();
+        self.source = CAPABILITIES;
         self.reads.clear();
         self.id = id.into();
         let Some(reads) = super::reads(id) else {
@@ -255,7 +258,7 @@ impl Controller {
         self.begin_reads(false);
     }
     fn begin_reads(&mut self, background: bool) {
-        if self.writes > 0 {
+        if !self.source.uses_agent() || self.writes > 0 {
             return;
         }
         self.queue.clear();
@@ -265,7 +268,7 @@ impl Controller {
         self.background = background && self.loaded.is_some();
         self.confirmation = None;
         if self.loaded.is_none() {
-            self.replace_page(super::page(&self.id, &self.data));
+            self.replace_page(super::page_for(self.source, &self.id, &self.data));
         }
         if !self.background {
             self.notice = crate::i18n::tr("正在读取设备…").into();
@@ -298,7 +301,7 @@ impl Controller {
             self.data
                 .insert("__history".into(), Ok(self.history.value()));
         }
-        let mut page = super::page(&self.id, &self.data);
+        let mut page = super::page_for(self.source, &self.id, &self.data);
         if !self.expected.is_empty() {
             let verified = self.expected.iter().all(|(key, value)| {
                 if matches!(self.id.as_str(), "wifi2" | "wifi5") && key.starts_with("key_") {
@@ -345,7 +348,13 @@ impl Controller {
         let errors = self
             .data
             .values()
-            .filter_map(|r| r.as_ref().err().map(Error::message))
+            .filter_map(|r| r.as_ref().err())
+            .filter(|error| {
+                **error != Error::Unsupported
+                    || super::firmware::decision(self.source, &self.id, &self.data).reason
+                        != Some(adapter_firmware::Reason::Unsupported)
+            })
+            .map(Error::message)
             .collect::<std::collections::BTreeSet<_>>();
         self.notice = if errors.is_empty() {
             if let Some(outcome) = &self.outcome {
@@ -371,6 +380,10 @@ impl Controller {
         };
     }
     fn schedule_poll(&mut self) {
+        if !self.source.uses_agent() {
+            self.next_poll = None;
+            return;
+        }
         self.next_poll = super::poll_seconds(&self.id, &self.data)
             .or_else(|| {
                 (self
@@ -385,6 +398,9 @@ impl Controller {
         super::manual_refresh(&self.id, &self.data) || self.data.values().any(Result::is_err)
     }
     pub fn tick(&mut self, agent: &Agent, active: bool, authenticated: bool) {
+        if !self.source.uses_agent() {
+            return;
+        }
         if !active || !authenticated {
             self.suspend();
             if !authenticated {
@@ -682,6 +698,11 @@ impl Controller {
         Ok(())
     }
     pub fn prepare(&mut self, index: usize) -> Result<()> {
+        ensure!(
+            self.source.uses_agent(),
+            "{}",
+            crate::i18n::tr("此操作当前不可用。")
+        );
         self.automatic = false;
         self.pause_background();
         ensure!(
@@ -762,11 +783,16 @@ impl Controller {
     pub fn cancel_confirmation(&mut self) {
         self.confirmation = None;
         if self.automatic {
-            self.replace_page(super::page(&self.id, &self.data));
+            self.replace_page(super::page_for(self.source, &self.id, &self.data));
             self.automatic = false;
         }
     }
     pub fn confirm(&mut self, phrase: &str) -> Result<()> {
+        ensure!(
+            self.source.uses_agent(),
+            "{}",
+            crate::i18n::tr("此操作当前不可用。")
+        );
         ensure!(
             self.fresh() && !self.busy(),
             "{}",
@@ -855,7 +881,7 @@ impl Controller {
                 ));
             }
         }
-        self.page = super::page(&self.id, &self.data);
+        self.page = super::page_for(self.source, &self.id, &self.data);
         self.confirmation = None;
         self.revision += 1;
         self.schedule_poll();
@@ -864,7 +890,7 @@ impl Controller {
     pub fn back(&mut self) -> bool {
         self.pause_background();
         if self.data.remove("__selection").is_some() {
-            self.page = super::page(&self.id, &self.data);
+            self.page = super::page_for(self.source, &self.id, &self.data);
             self.confirmation = None;
             self.revision += 1;
             self.schedule_poll();
@@ -879,7 +905,8 @@ impl Controller {
         }
     }
     pub fn stream(&mut self, snapshot: &crate::agent::Snapshot) {
-        if super::topics(&self.id).is_empty()
+        if !self.source.uses_agent()
+            || super::topics(&self.id).is_empty()
             || self.resume
             || self.busy()
             || self.editing
@@ -980,6 +1007,82 @@ impl Controller {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn capability_loss_after_confirmation_never_dispatches_a_write() {
+        let original = json!({"alg_sip_enable":"1","l2tp_passthrough":"0"});
+        for reply in [
+            Ok(json!({"alg_sip_enable":"1"})),
+            Ok(json!({"supported":false})),
+            Err(Error::Unsupported),
+            Err(Error::Unavailable),
+        ] {
+            let mut c = Controller::default();
+            c.seed("vpn", original.clone());
+            assert_eq!(c.page.fields[0].key, "l2tp_passthrough");
+            c.edit(0, "1".into()).unwrap();
+            c.prepare(0).unwrap();
+            c.confirm("").unwrap();
+            assert_eq!(c.queue.len(), 2);
+            assert!(c.queue[0].0.as_deref().unwrap().starts_with("__guard/"));
+            c.reply_fixture(reply);
+            assert_eq!(c.writes, 0);
+            assert!(c.queue.iter().all(|(key, _)| key.is_some()));
+            assert!(c.confirm("").is_err());
+        }
+        let mut c = Controller::default();
+        c.seed("vpn", original.clone());
+        c.edit(0, "1".into()).unwrap();
+        c.prepare(0).unwrap();
+        c.confirm("").unwrap();
+        c.reply_fixture(Ok(original));
+        assert_eq!(c.queue.len(), 1);
+        assert!(c.queue[0].0.is_none());
+        assert_eq!(c.queue[0].1.body, Some(json!({"l2tp_passthrough":"1"})));
+    }
+
+    #[test]
+    fn unsupported_explanation_does_not_mask_transport_errors() {
+        let mut c = Controller::default();
+        c.seed_data(
+            "stc",
+            Data::from([
+                ("params".into(), Err(Error::Unsupported)),
+                ("status".into(), Err(Error::Unsupported)),
+            ]),
+        );
+        assert!(!c.page.content.is_empty());
+        assert!(c.notice.is_empty());
+        c.data.insert("params".into(), Err(Error::Login));
+        c.finish_reads();
+        assert!(c.notice.contains(Error::Login.message()));
+        c.seed("qos", json!({"qos_switch":0}));
+        assert!(!c.page.note.is_empty());
+        assert!(c.page.actions[0].enabled);
+    }
+
+    #[test]
+    fn preview_cannot_poll_write_or_inherit_live_requests() {
+        let mut c = Controller::default();
+        assert!(c.open("quick-controls"));
+        assert!(!c.queue.is_empty());
+        assert!(c.preview("quick-controls"));
+        assert!(c.page.actions.iter().all(|a| !a.enabled));
+        assert!(!c.page.fields.is_empty());
+        c.refresh();
+        assert!(c.prepare(0).is_err());
+        assert!(c.confirm("").is_err());
+        assert!(c.queue.is_empty() && c.next_poll.is_none());
+        assert!(c.preview("traffic"));
+        let before = c.data.clone();
+        c.stream(&crate::agent::Snapshot::live_fixture(&[(
+            "traffic",
+            json!({"real_rx_speed":1}),
+        )]));
+        assert_eq!(c.data, before);
+        assert!(c.open("traffic"));
+        assert!(c.source.uses_agent() && !c.queue.is_empty());
+    }
+
     #[test]
     fn automatic_settings_verify_readback_and_scope_changes_can_be_cancelled() {
         let original = json!({"charge_limit_enabled":true,"charge_limit":80,"hysteresis":5,"charging_stopped":false});

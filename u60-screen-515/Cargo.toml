@@ -19,9 +19,12 @@ strip = true
 [features]
 default = ["desktop"]
 desktop = ["slint/backend-winit"]
-device = ["dep:drm", "dep:evdev", "dep:signal-hook", "dep:nix"]
+device = ["hal-device/linux", "dep:signal-hook"]
 
 [dependencies]
+adapter-firmware = { path = "../adapter-firmware" }
+hal-device = { path = "../hal-device" }
+bytemuck = "1"
 core-protocol = { path = "../core-protocol" }
 anyhow = "1"
 slint = { version = "=1.18.1", default-features = false, features = ["std", "compat-1-18", "renderer-software"] }
@@ -38,10 +41,7 @@ socket2 = { version = "0.6", features = ["all"] }
 reqwest = { version = "0.12", default-features = false, features = ["json"] }
 tokio = { version = "1", features = ["rt", "net", "time", "sync", "macros", "process"] }
 i-slint-renderer-software = { version = "=1.18.1", default-features = false, features = ["u60-pixel-hinting"] }
-drm = { version = "0.15", optional = true }
-evdev = { version = "0.13", optional = true }
 signal-hook = { version = "0.3", optional = true }
-nix = { version = "0.30", features = ["poll"], optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Slint enables system font discovery. Make fontconfig optional at runtime:

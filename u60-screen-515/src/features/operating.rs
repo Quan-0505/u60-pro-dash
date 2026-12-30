@@ -57,7 +57,7 @@ pub fn page(id: &str, readings: &Data) -> Page {
                 ("saving", "省电"),
             ],
         );
-        field.available = d["performance"]["supported"] == true;
+        field.available = crate::agent::CAPABILITIES.operating_field(d, "profile");
         field.choices.retain(|choice| {
             d["performance"]["available"]
                 .as_array()
@@ -79,7 +79,7 @@ pub fn page(id: &str, readings: &Data) -> Page {
                 ("live", "直播"),
             ],
         );
-        field.available = d["bandwidth"]["supported"] == true;
+        field.available = crate::agent::CAPABILITIES.operating_field(d, "bandwidth");
         p.fields.push(field);
     }
     if id == "quick-controls" {
@@ -118,24 +118,34 @@ pub fn plan(_id: &str, action: &str, page: &Page, readings: &Data) -> Result<Pla
         }
         return Ok(plan);
     }
-    let (method, path, body, pointer) = match field.key.as_str() {
+    ensure!(
+        crate::agent::CAPABILITIES.operating_field(data(readings, "operating"), &field.key),
+        "{}",
+        crate::i18n::tr("此操作当前不可用。")
+    );
+    let (method, path, body, pointers): (_, _, _, &[&str]) = match field.key.as_str() {
         "airplane" => (
             Method::POST,
             "/api/modem/airplane",
             json!({"operate_mode":if value == true {"LPM"} else {"ONLINE"}}),
-            "/airplane/enabled",
+            &["/airplane/enabled"],
         ),
         "profile" => (
             Method::PUT,
             "/api/device/performance",
             json!({"profile":value}),
-            "/performance/effective",
+            &[
+                "/performance/supported",
+                "/performance/available",
+                "/performance/effective",
+                "/performance/requested",
+            ],
         ),
         "bandwidth" => (
             Method::PUT,
             "/api/modem/bandwidth",
             json!({"mode":value}),
-            "/bandwidth/mode",
+            &["/bandwidth/supported", "/bandwidth/mode"],
         ),
         _ => anyhow::bail!("Unknown operating setting"),
     };
@@ -143,7 +153,7 @@ pub fn plan(_id: &str, action: &str, page: &Page, readings: &Data) -> Result<Pla
     plan.guards.push(Guard::new(
         Read::get("operating", "/api/device/operating"),
         data(readings, "operating"),
-        &[pointer],
+        pointers,
     ));
     if field.key == "airplane" && value == true {
         plan.summary = crate::i18n::tr("蜂窝数据、通话和短信将断开，Wi-Fi、USB 和本地管理继续可用。通过蜂窝网络的远程连接会断开。").into();

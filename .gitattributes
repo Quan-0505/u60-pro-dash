@@ -13,3 +13,5 @@ zte-agent/src/web/assets/*.js -text
 /refactor/patches/*.patch text eol=lf
 /refactor/base.sha256 text eol=lf
 /core-protocol/** text eol=lf
+/hal-device/** text eol=lf
+/adapter-firmware/** text eol=lf

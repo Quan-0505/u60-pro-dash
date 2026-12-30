@@ -3,6 +3,9 @@ pub mod automatic;
 pub mod controller;
 mod demo;
 mod esim;
+mod firmware;
+#[cfg(test)]
+mod firmware_tests;
 mod forwarding;
 mod history;
 mod lists;
@@ -42,13 +45,7 @@ pub fn text(value: &Value) -> String {
         _ => value.to_string(),
     }
 }
-pub fn flag(value: &Value) -> Option<bool> {
-    match text(value).as_str() {
-        "true" | "1" | "on" | "enable" | "enabled" => Some(true),
-        "false" | "0" | "off" | "disable" | "disabled" => Some(false),
-        _ => None,
-    }
-}
+pub use adapter_firmware::switch as flag;
 pub fn shown(value: &Value) -> String {
     match value {
         Value::Null => crate::i18n::tr("未提供").into(),
@@ -436,6 +433,17 @@ pub fn reads(id: &str) -> Option<Vec<Read>> {
         .or_else(|| proxy::reads(id))
 }
 pub fn page(id: &str, readings: &Data) -> Page {
+    page_for(crate::agent::CAPABILITIES, id, readings)
+}
+
+fn page_for(source: adapter_firmware::CapabilitySet, id: &str, readings: &Data) -> Page {
+    let decision = firmware::decision(source, id, readings);
+    if let Some(reason) = decision.reason {
+        if reason == adapter_firmware::Reason::Missing && readings.is_empty() {
+            return Page::default();
+        }
+        return firmware::fallback(source, id, reason, readings);
+    }
     let mut result = feature_page(id, readings);
     result.charts = telemetry::charts(id, readings);
     visual::apply(id, readings, &mut result);
@@ -455,6 +463,7 @@ pub fn page(id: &str, readings: &Data) -> Page {
         }
         result.items.clear();
     }
+    firmware::apply(id, decision, &mut result);
     visibility(id, &mut result);
     result
 }
@@ -530,6 +539,10 @@ pub fn visibility(id: &str, page: &mut Page) {
     }
 }
 pub fn plan(id: &str, action: &str, page: &Page, readings: &Data) -> Result<Plan> {
+    firmware::plan(id, action, page, readings)
+}
+
+fn feature_plan(id: &str, action: &str, page: &Page, readings: &Data) -> Result<Plan> {
     if operating::reads(id).is_some() {
         return operating::plan(id, action, page, readings);
     }

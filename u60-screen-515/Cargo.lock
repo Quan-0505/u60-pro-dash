@@ -19,6 +19,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
 
 [[package]]
+name = "adapter-firmware"
+version = "0.1.0"
+dependencies = [
+ "core-protocol",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1534,6 +1543,17 @@ name = "grid"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b40ca9252762c466af32d0b1002e91e4e1bc5398f77455e55474deb466355ff5"
+
+[[package]]
+name = "hal-device"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "drm 0.15.0",
+ "evdev",
+ "nix 0.30.1",
+]
 
 [[package]]
 name = "half"
@@ -4631,17 +4651,17 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 name = "u60-screen"
 version = "0.1.0"
 dependencies = [
+ "adapter-firmware",
  "anyhow",
  "argon2",
+ "bytemuck",
  "core-protocol",
- "drm 0.15.0",
- "evdev",
  "fontique",
  "getrandom 0.2.17",
+ "hal-device",
  "i-slint-renderer-software",
  "ipnet",
  "libc",
- "nix 0.30.1",
  "png",
  "qrcodegen",
  "reqwest",

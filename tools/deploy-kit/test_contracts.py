@@ -154,41 +154,88 @@ class ContractTests(unittest.TestCase):
                 self.assertEqual(pipeline.device_flags(env), [])
                 self.assertEqual(env['CARGO_ENCODED_RUSTFLAGS'].split('\x1f'), ['-C', 'opt-level=s', *flags])
 
-    @unittest.skipUnless(sys.platform.startswith('linux'), 'Device builds use Linux')
-    def test_screen_protocol_uses_one_source_and_cleans_up(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            for name in ('short', 'another checkout'):
-                screen = root / name / 'u60-screen-515'
-                source = screen.parent / 'core-protocol'
-                source.mkdir(parents=True)
-                (source / 'Cargo.toml').touch()
-                (screen / 'native/out').mkdir(parents=True)
-                with self.assertRaisesRegex(RuntimeError, 'interrupted'):
-                    with pipeline.screen_protocol(screen) as link:
-                        self.assertEqual(link.relative_to(screen).as_posix(), 'native/out/core-protocol')
-                        self.assertTrue(link.samefile(source))
-                        raise RuntimeError('interrupted')
-                self.assertFalse(link.is_symlink())
-                link.write_bytes(b'keep')
-                with self.assertRaises(FileExistsError), pipeline.screen_protocol(screen):
-                    self.fail('existing build input replaced')
-                self.assertEqual(link.read_bytes(), b'keep')
+    def screen_tree(self, root):
+        screen = root / 'u60-screen-515'
+        screen.mkdir(parents=True)
+        (screen / 'Cargo.toml').write_bytes((checks.SCREEN / 'Cargo.toml').read_bytes())
+        for item in pipeline.SCREEN_INPUTS:
+            if item in ('Cargo.lock', 'build.rs'):
+                (screen / item).touch()
+            else:
+                (screen / item).mkdir()
+        for name in pipeline.SHARED:
+            (root / name).mkdir()
+            (root / name / 'Cargo.toml').touch()
+        return screen
 
     @unittest.skipUnless(sys.platform.startswith('linux'), 'Device builds use Linux')
-    def test_cargo_cannot_silently_ignore_the_protocol_override(self):
+    def test_screen_workspace_uses_original_sources_and_cleans_up(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ('short', 'another checkout'):
+                screen = self.screen_tree(Path(tmp).resolve() / name)
+                original = (screen / 'Cargo.toml').read_bytes()
+                with self.assertRaisesRegex(RuntimeError, 'interrupted'):
+                    with pipeline.screen_workspace(screen) as stage:
+                        text = (stage / 'Cargo.toml').read_text()
+                        for dep in pipeline.SHARED:
+                            self.assertIn(f'path = "{dep}"', text)
+                            self.assertTrue((stage / dep).samefile(screen.parent / dep))
+                        self.assertTrue((stage / 'Cargo.lock').samefile(screen / 'Cargo.lock'))
+                        self.assertTrue((stage / 'src').samefile(screen / 'src'))
+                        raise RuntimeError('interrupted')
+                self.assertFalse(stage.exists())
+                self.assertEqual(original, (screen / 'Cargo.toml').read_bytes())
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Device builds use Linux')
+    def test_cargo_must_use_each_staged_crate(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            screen = root / 'u60-screen-515'
-            (screen / 'native/out').mkdir(parents=True)
-            (root / 'core-protocol').mkdir()
-            (root / 'core-protocol/Cargo.toml').touch()
+            screen = self.screen_tree(root)
+            stage = root / '.u60-work/screen-source'
             with patch.object(pipeline, 'SCREEN', screen), patch.object(pipeline.subprocess, 'run') as run:
-                run.return_value.stdout = b''
-                with self.assertRaisesRegex(ValueError, 'shared protocol'):
+                run.return_value.stdout = json.dumps({
+                    'reason': 'compiler-artifact', 'target': {'name': 'core_protocol'},
+                    'manifest_path': str(stage / 'core-protocol/Cargo.toml'),
+                }).encode()
+                with self.assertRaisesRegex(ValueError, 'hal-device'):
                     pipeline.executable(['build', *pipeline.DEVICE], screen)
-                self.assertTrue(any(x.startswith('paths=') for x in run.call_args.args[0]))
-                self.assertFalse((screen / 'native/out/core-protocol').is_symlink())
+                self.assertIn(str(stage / 'Cargo.toml'), run.call_args.args[0])
+                self.assertFalse(stage.exists())
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Device builds use Linux')
+    def test_failed_stage_preserves_existing_inputs_and_rejects_redirects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            screen = self.screen_tree(root)
+            stage = root / '.u60-work/screen-source'
+            stage.mkdir(parents=True)
+            occupied = stage / 'original'
+            occupied.write_bytes(b'keep')
+            with self.assertRaises(FileExistsError), pipeline.screen_workspace(screen):
+                self.fail('existing input replaced')
+            self.assertEqual(occupied.read_bytes(), b'keep')
+            occupied.unlink()
+            stage.rmdir()
+            cargo = root / 'adapter-firmware/Cargo.toml'
+            cargo.unlink()
+            cargo.symlink_to(screen / 'Cargo.toml')
+            with self.assertRaisesRegex(ValueError, 'Invalid package'), pipeline.screen_workspace(screen):
+                self.fail('redirected manifest accepted')
+            self.assertFalse(stage.exists())
+
+    def test_profile_checks_reject_unknown_controls_and_duplicate_page_ids(self):
+        row = {'capability': 'radio', 'pages': ['signal-live'], '5.15': 'agent',
+               '7.3.9': 'agent', 'mock': 'simulated'}
+        manifest = {'version': 1, 'groups': [row]}
+        with self.assertRaisesRegex(ValueError, 'binding'):
+            checks.capabilities(manifest)
+        row['7.3.9'] = 'read_only'
+        row['pages'] = [*checks.inventory(), 'signal-live']
+        with self.assertRaisesRegex(ValueError, 'catalog'):
+            checks.capabilities(manifest)
+        row['pages'] = list(checks.inventory())
+        with self.assertRaisesRegex(ValueError, 'Unreviewed'):
+            checks.capabilities(manifest)
 
     def test_layout_unchanged_and_reordering_changes_symbols(self):
         for source in ('', 'i32', 'i32 a a', 'str[3] title', 'raw x', 'i32[0] a'):
@@ -204,8 +251,10 @@ class ContractTests(unittest.TestCase):
 
     def test_arm64_renames_cannot_hide_a_missing_case(self):
         cases = (checks.BASE / 'arm64.txt').read_text().splitlines()
-        listing = '\n'.join(name + ': test' for name in cases)
-        self.assertEqual(pipeline.check_tests(listing), 99)
+        listing = '\n'.join(name + ': test' for name in cases + sorted(pipeline.PHASE3_CASES))
+        self.assertEqual(pipeline.check_tests(listing), 109)
+        with self.assertRaises(ValueError):
+            pipeline.check_tests(listing.replace(sorted(pipeline.PHASE3_CASES)[0], 'other'))
         with self.assertRaises(ValueError):
             pipeline.check_tests(listing.replace(cases[0], 'other'))
 

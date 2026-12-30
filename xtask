@@ -21,6 +21,7 @@ from checks import KIT, PY, ROOT, SCREEN
 def arguments():
     cli = argparse.ArgumentParser(description=__doc__)
     sub = cli.add_subparsers(dest='command', required=True)
+    sub.add_parser('capabilities', help='check and print the three firmware profiles as JSON')
     sub.add_parser('generate', help='regenerate the frame ABI, browser limits and 5.15 locales')
     sub.add_parser('check', help='static contracts, publish guard, M9 replay and unit tests')
     verify = sub.add_parser('verify', help='verify a local archive pair against a trusted digest')
@@ -29,7 +30,7 @@ def arguments():
     for name in ('build', 'test', 'visual', 'gate', 'release'):
         args = sub.add_parser(name)
         if name == 'gate':
-            args.add_argument('phase', choices=('p1', 'p2'))
+            args.add_argument('phase', choices=('p1', 'p2', 'p3'))
         if name != 'test':
             args.add_argument('--sdk', type=Path)
         if name in ('test', 'gate', 'release'):
@@ -86,6 +87,9 @@ def source_info(prefix, digest):
 def main():
     args = arguments()
     cmd = args.command
+    if cmd == 'capabilities':
+        print(package.canonical(pipeline.capabilities()).decode(), end='')
+        return
     if cmd == 'verify':
         package.verify(args.folder.absolute(), args.sha256)
         print('OK local archive pair')

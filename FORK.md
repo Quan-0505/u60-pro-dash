@@ -6,8 +6,9 @@
 
 - 5.15 新功能进入 `u60-screen-515/`。根工作区保留服务端，旧小屏和 M9 拼装层按 [Phase 1 手册](docs/phase-1.md) 管理。
 - 6060 管理端和桌面只读控制台分开交付。共用 [Phase 2 契约](docs/phase-2.md)，保留各自的接入、鉴权和写操作边界。
+- 硬件驱动和模拟设备进入 `hal-device/`，固件差异进入 `adapter-firmware/`。新增入口须声明三套能力并通过 [Phase 3 验收](docs/phase-3.md)。
 - 现役构建保留 Rust/Slint 与 GPL 原生绘图路径。新接口逐步提取，替换渲染器前保留逐帧对照和实机性能门槛。
-- 变更须通过 `./xtask check`，设备候选还需通过 `./xtask gate p2 --lab`。原先的上游安装、OTA 和发布流程不能证明 5.15 组合可用。
+- 变更须通过 `./xtask check`，设备候选还需通过 `./xtask gate p3 --lab`。原先的上游安装、OTA 和发布流程不能证明 5.15 组合可用。
 - 框架使用 SemVer，独立记录帧 ABI、安装清单和设备适配版本。当前为开发阶段，未创建新版本标签。变更写入 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 提交前检查私密数据

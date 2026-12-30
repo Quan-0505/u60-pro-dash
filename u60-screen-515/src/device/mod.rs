@@ -2,6 +2,10 @@ mod display;
 mod input;
 use crate::app::App;
 use anyhow::{Context, Result, ensure};
+use hal_device::{
+    Backlight, Input, InputSource, WakePolicy,
+    linux::{DrmDisplay, Inputs, SysfsBacklight},
+};
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::{
     ComponentHandle, LogicalPosition,
@@ -9,7 +13,7 @@ use slint::{
 };
 use std::{
     fs,
-    path::{Path, PathBuf},
+    path::Path,
     rc::Rc,
     sync::{
         Arc,
@@ -17,41 +21,6 @@ use std::{
     },
     time::{Duration, Instant},
 };
-
-struct Backlight {
-    path: PathBuf,
-    original: String,
-    max: u32,
-    last: Option<u32>,
-}
-impl Backlight {
-    fn open(path: &Path) -> Result<Self> {
-        let original = fs::read_to_string(path)?;
-        let max = fs::read_to_string(path.with_file_name("max_brightness"))?
-            .trim()
-            .parse::<u32>()?;
-        ensure!(max > 0, "invalid backlight maximum");
-        Ok(Self {
-            path: path.into(),
-            original,
-            max,
-            last: None,
-        })
-    }
-    fn set(&mut self, percent: i32) -> Result<()> {
-        let value = (self.max as u64 * percent.clamp(0, 100) as u64 / 100) as u32;
-        if self.last != Some(value) {
-            fs::write(&self.path, value.to_string())?;
-            self.last = Some(value);
-        }
-        Ok(())
-    }
-}
-impl Drop for Backlight {
-    fn drop(&mut self) {
-        let _ = fs::write(&self.path, &self.original);
-    }
-}
 
 pub fn run(
     app: &App,
@@ -66,68 +35,70 @@ pub fn run(
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, stop.clone())?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, stop.clone())?;
-    let mut inputs = input::Inputs::open(touch, touch_rotate)?;
-    let mut backlight =
-        Backlight::open(Path::new("/sys/class/leds/led:lcd/brightness")).context("backlight")?;
-    let mut display = display::Display::open(Path::new("/dev/dri/card0"))?;
+    let mut inputs = Inputs::open(touch, touch_rotate)?;
+    let mut backlight = SysfsBacklight::open(Path::new("/sys/class/leds/led:lcd/brightness"))
+        .context("backlight")?;
+    let mut display = DrmDisplay::open(Path::new("/dev/dri/card0"))?;
     app.ui.show()?;
     let start = Instant::now();
     let mut first = true;
     let mut asleep = false;
-    let mut wake_touch = false;
+    let mut wake_policy = WakePolicy::default();
     let mut last_frame = Instant::now();
-    display.run(
+    display::run(
+        &mut display,
         &window,
         rotate,
         |map, pitch, rot| app.fast_present(map, pitch, rot),
         |copy_us, dirty_us| app.record_fast_perf(copy_us, dirty_us),
         || {
-        if stop.load(Ordering::Relaxed)
-            || seconds.is_some_and(|limit| start.elapsed() >= Duration::from_secs(limit))
-        {
-            return Ok(false);
-        }
-        if !first {
-            if let Some(heartbeat) = &mut heartbeat {
-                heartbeat.tick()?;
+            if stop.load(Ordering::Relaxed)
+                || seconds.is_some_and(|limit| start.elapsed() >= Duration::from_secs(limit))
+            {
+                return Ok(false);
             }
-            let deadline = slint::platform::duration_until_next_timer_update()
-                .unwrap_or(Duration::from_millis(500));
-            let in_anim = !app.ui.get_asleep() && app.ui.get_vantage_animating();
-            let in_drag = !app.ui.get_asleep()
-                && (app.ui.get_vantage_dragging()
-                    || app.ui.get_vantage_shade_dragging()
-                    || app.ui.get_vantage_lock_dragging()
-                    || app.ui.get_vantage_sub_dragging());
-            // Frame-time-compensated 60 FPS pacing during animation; 0 extra wakeups while idle.
-            let timeout = if in_anim {
-                Duration::from_millis(16)
-                    .saturating_sub(last_frame.elapsed())
-                    .max(Duration::from_millis(1))
-            } else if in_drag || app.ui.window().has_active_animations() {
-                Duration::from_millis(16)
-            } else if inputs.power_held() {
-                deadline.min(Duration::from_millis(100))
-            } else {
-                deadline.min(Duration::from_millis(500))
-            };
-            inputs.wait(timeout)?;
-        }
-        last_frame = Instant::now();
-        first = false;
-        let _ = wake_touch;
-        for event in inputs.read()? {
-            match event {
-                input::Input::Power => {
-                    app.activity();
-                    app.ui.invoke_power();
+            if !first {
+                if let Some(heartbeat) = &mut heartbeat {
+                    heartbeat.tick()?;
                 }
-                input::Input::PowerLong => {
-                    app.activity();
-                    app.ui.invoke_power_long();
+                let deadline = slint::platform::duration_until_next_timer_update()
+                    .unwrap_or(Duration::from_millis(500));
+                let in_anim = !app.ui.get_asleep() && app.ui.get_vantage_animating();
+                let in_drag = !app.ui.get_asleep()
+                    && (app.ui.get_vantage_dragging()
+                        || app.ui.get_vantage_shade_dragging()
+                        || app.ui.get_vantage_lock_dragging()
+                        || app.ui.get_vantage_sub_dragging());
+                // Frame-time-compensated 60 FPS pacing during animation; 0 extra wakeups while idle.
+                let timeout = if in_anim {
+                    Duration::from_millis(16)
+                        .saturating_sub(last_frame.elapsed())
+                        .max(Duration::from_millis(1))
+                } else if in_drag || app.ui.window().has_active_animations() {
+                    Duration::from_millis(16)
+                } else if inputs.power_held() {
+                    deadline.min(Duration::from_millis(100))
+                } else {
+                    deadline.min(Duration::from_millis(500))
+                };
+                inputs.wait(timeout)?;
+            }
+            last_frame = Instant::now();
+            first = false;
+            for event in inputs.read()? {
+                if !wake_policy.accept(app.ui.get_asleep(), event) {
+                    continue;
                 }
-                input::Input::CancelPointer => {
-                    if !app.ui.get_asleep() {
+                match event {
+                    Input::Power => {
+                        app.activity();
+                        app.ui.invoke_power();
+                    }
+                    Input::PowerLong => {
+                        app.activity();
+                        app.ui.invoke_power_long();
+                    }
+                    Input::CancelPointer => {
                         window.dispatch_event(WindowEvent::PointerMoved {
                             position: LogicalPosition::new(-1., -1.),
                         });
@@ -137,29 +108,24 @@ pub fn run(
                         });
                         window.dispatch_event(WindowEvent::PointerExited);
                     }
-                    wake_touch = false;
-                }
-                input::Input::Pointer(event) => {
-                    if app.ui.get_asleep() {
-                        continue;
+                    Input::Pointer(event) => {
+                        app.activity();
+                        window.dispatch_event(input::window_event(event));
                     }
-                    app.activity();
-                    window.dispatch_event(event);
                 }
             }
-        }
-        if !app.ui.get_asleep() && app.ui.get_vantage_animating() {
-            app.ui.invoke_vantage_anim_tick();
-        }
-        slint::platform::update_timers_and_animations();
-        if app.ui.get_asleep() != asleep {
-            asleep = app.ui.get_asleep();
-            window.request_redraw();
-            eprintln!("screen: {}", if asleep { "asleep" } else { "awake" });
-        }
-        backlight.set(if asleep { 0 } else { app.ui.get_brightness() })?;
-        Ok(true)
-    },
+            if !app.ui.get_asleep() && app.ui.get_vantage_animating() {
+                app.ui.invoke_vantage_anim_tick();
+            }
+            slint::platform::update_timers_and_animations();
+            if app.ui.get_asleep() != asleep {
+                asleep = app.ui.get_asleep();
+                window.request_redraw();
+                eprintln!("screen: {}", if asleep { "asleep" } else { "awake" });
+            }
+            backlight.set(if asleep { 0 } else { app.ui.get_brightness() })?;
+            Ok(true)
+        },
     )?;
     app.ui.hide()?;
     eprintln!("screen: session ended normally");

@@ -2,24 +2,14 @@ use super::network::first;
 use super::*;
 use serde_json::json;
 const WARNING: &str = "限制频段或小区可能导致无服务，需要在机身或本地连接下解除限制。应用请求被接受不代表已成功注册。";
-const STC: [(&str, &str, &str); 4] = [
-    ("stc_lte_collect_timer", "lte_collect_timer", "LTE 采集周期"),
-    (
-        "stc_nrsa_collect_timer",
-        "nrsa_collect_timer",
-        "NR SA 采集周期",
-    ),
-    (
-        "stc_lte_white_list_num_max",
-        "lte_whitelist_max",
-        "LTE 白名单数量",
-    ),
-    (
-        "stc_nrsa_white_list_num_max",
-        "nrsa_whitelist_max",
-        "NR SA 白名单数量",
-    ),
+use adapter_firmware::STC_KEYS;
+const STC_LABELS: [&str; 4] = [
+    "LTE 采集周期",
+    "NR SA 采集周期",
+    "LTE 白名单数量",
+    "NR SA 白名单数量",
 ];
+
 pub fn reads(id: &str) -> Option<Vec<Read>> {
     let v: &[(&str, &str)] = match id {
         "nr-bands" | "lte-bands" | "nr-lock" | "lte-lock" => &[("signal", "/api/network/signal")],
@@ -159,14 +149,8 @@ pub fn page(id: &str, readings: &Data) -> Page {
             p.note = crate::i18n::tr("邻区不是额外的聚合载波，也不能直接作为物理站点数量。").into();
         }
         "stc" => {
-            if matches!(readings.get("params"), Some(Err(Error::Unsupported)))
-                || matches!(readings.get("status"), Some(Err(Error::Unsupported)))
-            {
-                p.content = "当前 5.15 原厂固件未提供 STC 智能选网接口（该功能仅 7.3.9 固件支持）。".into();
-                return p;
-            }
             let params = data(readings, "params");
-            for (wire, alias, label) in STC {
+            for ((wire, alias), label) in STC_KEYS.into_iter().zip(STC_LABELS) {
                 let mut f = Field::number(
                     wire,
                     label,
@@ -395,7 +379,7 @@ pub fn plan(id: &str, action: &str, p: &Page, readings: &Data) -> Result<Plan> {
         )),
         "stc" => {
             if action == "save" {
-                let keys = STC.iter().map(|(k, _, _)| *k).collect::<Vec<_>>();
+                let keys = STC_KEYS.map(|(key, _)| key);
                 Ok(Plan::one(
                     Method::PUT,
                     "/api/cell/stc/params",

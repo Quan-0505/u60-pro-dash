@@ -4,6 +4,12 @@ Notable changes to OpenU60 (the `zte-agent` for the ZTE U60 Pro, and the iOS, An
 
 ## [Unreleased]
 
+### U60 Pro 5.15 · Phase 3
+
+- 将显示、触控、电源键和背光移入 `hal-device`，增加无硬件测试用的 `MockHal`，维持原生快路径与 Slint 交接。
+- `adapter-firmware` 集中声明 85 个入口的能力。原厂 5.15 保留控制，7.3.9 提供四类只读投影，Mock 区分动态演示和静态预览。
+- `xtask capabilities` 与 `xtask gate p3` 校验三套声明、能力失效时撤销写入、原 99 项及新增 10 项小屏 ARM64 测试，沿用原始画面基线。
+
 ### U60 Pro 5.15 · Phase 2
 
 - 提取 [core-protocol](docs/phase-2.md)，统一小屏、6060 和桌面观测端的遥测单位、有效期与三地互联判定。合并两套 M4 样本与历史聚合代码，保留现有 M5/M7 格式和各端权限。

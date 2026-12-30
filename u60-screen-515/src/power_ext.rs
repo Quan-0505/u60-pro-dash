@@ -1,4 +1,4 @@
-//! 7.3.9 power & custom charge-limit policy adapter for `/api/u60/extensions/battery`.
+//! Charge-limit form and guarded writes for `/api/u60/extensions/battery`.
 use crate::{
     agent::model::number,
     features::{Action, Data, Field, Guard, Page, Plan, Read, data, flag, shown, text},
@@ -17,7 +17,7 @@ fn quantity(value: &Value, divisor: f64, unit: &str) -> String {
 
 pub fn has_ext(readings: &Data) -> bool {
     let ext = data(readings, "ext_battery");
-    ext["charge_limit"].is_boolean() && !ext["charge_val"].is_null()
+    crate::agent::CAPABILITIES.charge_extension(ext)
 }
 
 fn charger_label(raw: &Value) -> String {
@@ -41,18 +41,6 @@ fn battery_state_label(raw: &Value) -> String {
     }
 }
 
-pub fn mode_from_ext(ext: &Value) -> &'static str {
-    if ext["bypass_power"] == true {
-        "bypass"
-    } else if ext["charge_limit"] == true {
-        "limit"
-    } else if ext["auto_bypass"] == true {
-        "full"
-    } else {
-        "normal"
-    }
-}
-
 pub fn populate_page(p: &mut Page, readings: &Data, full_hardware: bool) {
     let ext = data(readings, "ext_battery");
     let bat = data(readings, "battery");
@@ -71,7 +59,7 @@ pub fn populate_page(p: &mut Page, readings: &Data, full_hardware: bool) {
             .push((crate::i18n::tr("当前电量").into(), format!("{:.0}%", c)));
     }
 
-    let mode = mode_from_ext(ext);
+    let mode = adapter_firmware::charge_mode(ext);
     let limit_pct = ext["charge_val"].as_i64().unwrap_or(80).clamp(10, 100);
     let input_online = ext["input_online"]
         .as_bool()
@@ -255,6 +243,7 @@ pub fn plan(action: &str, page: &Page, readings: &Data) -> Result<Plan> {
         Read::get("ext_battery", EXT_PATH),
         ext,
         &[
+            "/supported",
             "/charge_limit",
             "/charge_val",
             "/charge_recover",

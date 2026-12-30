@@ -6,7 +6,9 @@ pub mod network;
 mod sse;
 pub use http::Error;
 
+use adapter_firmware::{CapabilitySet, DeviceAdapter, Stock515};
 use core_protocol::telemetry::{self, TopicEvent};
+pub(crate) const CAPABILITIES: CapabilitySet = Stock515::CAPABILITIES;
 use reqwest::Method;
 use serde_json::Value;
 use std::{
@@ -101,22 +103,20 @@ impl Snapshot {
     }
 
     pub fn traffic(&self) -> telemetry::Traffic {
-        telemetry::Traffic::read(
-            self.get("traffic").unwrap_or(&Value::Null),
-            telemetry::RadioState::read(self.operating()),
-        )
+        Stock515::traffic(self.operating(), self.get("traffic").unwrap_or(&Value::Null))
     }
 
     pub fn telemetry(&self) -> telemetry::Snapshot {
         let read = |topic: &str| self.get(topic).unwrap_or(&Value::Null);
-        telemetry::Snapshot::read(
-            self.operating(),
-            read("signal"),
-            read("traffic"),
-            read("health"),
-            read("battery"),
-            read("charger"),
-        )
+        Stock515 {
+            operating: self.operating(),
+            signal: read("signal"),
+            traffic: read("traffic"),
+            health: read("health"),
+            battery: read("battery"),
+            charger: read("charger"),
+        }
+        .snapshot()
     }
 
     pub fn get(&self, topic: &str) -> Option<&Value> {

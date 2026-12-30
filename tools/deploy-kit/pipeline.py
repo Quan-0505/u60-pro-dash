@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from pathlib import Path
 
 import browser
@@ -15,7 +15,21 @@ from checks import BASE, KIT, PY, ROOT, SCREEN, sha
 
 TARGET = 'aarch64-unknown-linux-musl'
 LOCK = ['--offline', '--locked']
+SHARED = ('core-protocol', 'hal-device', 'adapter-firmware')
+LAYERS = [('hal-device', 11, ['--all-features']), ('adapter-firmware', 16, [])]
 DEVICE = [*LOCK, '--release', '--no-default-features', '--features', 'device', '--target', TARGET]
+PHASE3_CASES = {
+    'device::display::tests::mock_panel_handoff_redraws_every_pixel_after_fast_path',
+    'features::controller::tests::capability_loss_after_confirmation_never_dispatches_a_write',
+    'features::controller::tests::unsupported_explanation_does_not_mask_transport_errors',
+    'features::controller::tests::preview_cannot_poll_write_or_inherit_live_requests',
+    'features::firmware_tests::capability_ids_match_every_catalog_entry',
+    'features::firmware_tests::unavailable_features_cannot_be_written_from_stale_or_nested_forms',
+    'features::firmware_tests::supported_switches_keep_payloads_and_recheck_before_commit',
+    'features::firmware_tests::partial_vpn_and_dual_stc_endpoint_transitions',
+    'features::firmware_tests::extension_and_legacy_forms_cannot_write_each_others_payloads',
+    'features::firmware_tests::domain_delete_rechecks_the_reviewed_rules_and_switch_in_one_request',
+}
 IGNORED = {
     'bearer::tests::real_log',
     'esim_native::tests::operator_servers_pass_tls_with_only_the_gsma_root',
@@ -51,6 +65,14 @@ def rust(name, args, cwd, minimum, ignored=(), **env):
     return passed
 
 
+def capabilities():
+    raw = subprocess.check_output(['cargo', 'run', '--quiet', *LOCK, '-p', 'adapter-firmware',
+                                   '--example', 'manifest'], cwd=ROOT, timeout=600)
+    manifest = json.loads(raw)
+    checks.capabilities(manifest)
+    return manifest
+
+
 def host(m9, lab):
     if not os.access('/usr/bin/sqlite3', os.X_OK):
         raise ValueError('The plugin round-trip test needs /usr/bin/sqlite3 inside the lab')
@@ -68,6 +90,14 @@ def host(m9, lab):
     result['retention'] = 'pass'
     result['protocol'] = rust('protocol', ['cargo', 'test', *LOCK, '-p', 'core-protocol', '--lib'],
                               ROOT, 18)
+    for name, minimum, features in LAYERS:
+        result[name] = rust(name, ['cargo', 'test', *LOCK, '-p', name, *features, '--lib'],
+                            ROOT, minimum)
+    result['hal_mock'] = rust('mock HAL', ['cargo', 'test', *LOCK, '-p', 'hal-device', '--lib'],
+                              ROOT, 9)
+    manifest = capabilities()
+    result['capabilities'] = sum(len(group['pages']) for group in manifest['groups'])
+    print(f"OK {result['capabilities']} capability declarations on 3 profiles", flush=True)
     runner = executable(['build', *LOCK, '-p', 'core-protocol', '--example', 'contract'],
                         ROOT, 'contract')
     output = run(['node', 'core-protocol/tests/parity.cjs', runner])
@@ -76,17 +106,18 @@ def host(m9, lab):
         raise ValueError('Incomplete Rust/browser protocol coverage')
     result['protocol_cases'] = int(count[1])
     print(output.strip(), flush=True)
+    excluded = [arg for name in SHARED for arg in ('--exclude', name)]
     for label, folder in [('root', ROOT), ('m9', m9)]:
         web = folder / 'u60-web'
         run(['npm', 'ci', '--offline', '--no-audit', '--no-fund'], web)
         run(['npm', 'test'], web)
         run(['npm', 'run', 'build'], web)
         result[label + '_web'] = 'pass'
-        result[label] = rust(label, ['cargo', 'test', *LOCK, '--workspace', '--exclude', 'core-protocol', '--', '--test-threads=2'],
+        result[label] = rust(label, ['cargo', 'test', *LOCK, '--workspace', *excluded, '--', '--test-threads=2'],
                              folder, 1272 if folder == ROOT else 1320, IGNORED)
     for label, path in [('screen515', SCREEN), ('m9_screen', m9 / 'u60-screen')]:
         result[label] = rust(label, ['cargo', 'test', *LOCK, '--', '--test-threads=1'],
-                             path, 95 if label == 'screen515' else 87)
+                             path, 104 if label == 'screen515' else 87)
     for name, count in [('insight', 17), ('peers', 1), ('watch', 1), ('mirror', 10)]:
         result[name] = rust(name, ['cargo', 'test', *LOCK], m9 / 'observer' / name, count)
     run(['rustc', '--edition', '2021', '--test', 'observer/mesh/decision.rs', '-o', 'mesh-tests'], m9)
@@ -162,22 +193,49 @@ def device_flags(env):
     return ['--config', f'target.{TARGET}.rustflags=' + json.dumps(flags, ensure_ascii=False)]
 
 
+SCREEN_INPUTS = ('src', 'build.rs', 'Cargo.lock', 'ui', 'translations', 'vendor',
+                 'native', 'assets', 'supplement')
+
+
 @contextmanager
-def screen_protocol(screen):
-    # Cargo hashes absolute paths for dependencies outside this standalone workspace.
-    # Give the same sources a stable workspace-relative name without changing either lock.
-    source = screen.parent / 'core-protocol'
-    link = screen / 'native/out/core-protocol'
-    if (source.resolve() != source or not (source / 'Cargo.toml').is_file()
-            or link.parent.resolve() != link.parent):
-        raise ValueError('Unexpected screen protocol or native output directory')
-    relative = Path(os.path.relpath(source, link.parent))
-    link.symlink_to(relative, target_is_directory=True)
-    try:
-        yield link
-    finally:
-        if link.is_symlink() and link.readlink() == relative:
-            link.unlink()
+def screen_workspace(screen):
+    # Cargo hashes absolute paths for packages outside the standalone workspace.
+    # Keep the dependency graph intact, including adapter-firmware -> core-protocol.
+    work = screen.parent / '.u60-work'
+    work.mkdir(mode=0o700, exist_ok=True)
+    manifest = screen / 'Cargo.toml'
+    if manifest.resolve() != manifest or work.resolve() != work:
+        raise ValueError('Unexpected screen build path')
+    text = manifest.read_text(encoding='utf8')
+    if text.count('[workspace]') != 1:
+        raise ValueError('Expected one standalone screen workspace')
+    text = text.replace('[workspace]', '[workspace]\nexclude = ' + json.dumps(SHARED))
+    for name in SHARED:
+        old = f'path = "../{name}"'
+        if text.count(old) != 1:
+            raise ValueError(f'Expected one shared dependency: {name}')
+        text = text.replace(old, f'path = "{name}"')
+
+    with ExitStack() as cleanup:
+        stage = work / 'screen-source'
+        stage.mkdir(mode=0o700)
+        cleanup.callback(stage.rmdir)
+        for name in (*SCREEN_INPUTS, *SHARED):
+            source = (screen.parent if name in SHARED else screen) / name
+            if not source.exists() or source.resolve() != source:
+                raise ValueError(f'Invalid screen input: {name}')
+            if name in SHARED:
+                cargo = source / 'Cargo.toml'
+                if not cargo.is_file() or cargo.is_symlink():
+                    raise ValueError(f'Invalid package: {name}')
+            link = stage / name
+            link.symlink_to(os.path.relpath(source, stage), target_is_directory=source.is_dir())
+            cleanup.callback(link.unlink)
+        derived = stage / 'Cargo.toml'
+        with derived.open('x', encoding='utf8', newline='\n') as output:
+            cleanup.callback(derived.unlink)
+            output.write(text)
+        yield stage
 
 
 def executable(command, folder=SCREEN, target='u60-screen'):
@@ -185,17 +243,21 @@ def executable(command, folder=SCREEN, target='u60-screen'):
     env = os.environ.copy()
     flags = device_flags(env) if TARGET in command else []
     device = folder == SCREEN and TARGET in command
-    with screen_protocol(folder) if device else nullcontext() as link:
-        if link:
-            flags.extend(['--config', 'paths=' + json.dumps([str(link)], ensure_ascii=False)])
+    with screen_workspace(folder) if device else nullcontext() as stage:
+        if stage:
+            env.setdefault('CARGO_TARGET_DIR', env.get('CARGO_BUILD_TARGET_DIR', str(folder / 'target')))
+            flags.extend(['--manifest-path', str(stage / 'Cargo.toml')])
         proc = subprocess.run(['cargo', command[0], *flags,
                                '--message-format=json-render-diagnostics', *command[1:]],
                               cwd=folder, env=env, stdout=subprocess.PIPE, check=True, timeout=3600)
         artifacts = [item for item in map(json.loads, proc.stdout.splitlines())
                      if item.get('reason') == 'compiler-artifact']
-        if link and {Path(item['manifest_path']) for item in artifacts
-                     if item['target']['name'] == 'core_protocol'} != {link / 'Cargo.toml'}:
-            raise ValueError('Cargo did not use the workspace-relative shared protocol')
+        if stage:
+            for name in SHARED:
+                manifests = {Path(item['manifest_path']) for item in artifacts
+                             if item['target']['name'] == name.replace('-', '_')}
+                if manifests != {stage / name / 'Cargo.toml'}:
+                    raise ValueError(f'Unexpected shared dependency: {name}')
     files = [item['executable'] for item in artifacts
              if item.get('executable') and item['target']['name'] == target]
     if len(files) != 1 or not Path(files[0]).is_file():
@@ -206,8 +268,9 @@ def executable(command, folder=SCREEN, target='u60-screen'):
 def check_tests(output):
     required = set((BASE / 'arm64.txt').read_text(encoding='utf8').splitlines())
     names = {line[:-6] for line in output.splitlines() if line.endswith(': test')}
-    if len(required) != 99 or not required <= names:
-        raise ValueError(f'Missing ARM64 tests: {sorted(required - names)}')
+    missing = (required | PHASE3_CASES) - names
+    if len(required) != 99 or missing:
+        raise ValueError(f'Missing ARM64 tests: {sorted(missing)}')
     return len(names)
 
 
@@ -234,10 +297,15 @@ def arm(prefix, out):
     protocol = executable(['test', *LOCK, '--release', '--target', TARGET, '-p', 'core-protocol',
                            '--lib', '--no-run'], ROOT, 'core_protocol')
     protocol_count = rust('ARM64 protocol', [*qemu, protocol, '--test-threads=1'], ROOT, 18)
+    layers = {}
+    for name, minimum, features in LAYERS:
+        suite = executable(['test', *LOCK, '--release', '--target', TARGET, '-p', name,
+                            *features, '--lib', '--no-run'], ROOT, name.replace('-', '_'))
+        layers[name] = rust('ARM64 ' + name, [*qemu, suite, '--test-threads=1'], ROOT, minimum)
     tests = executable(['test', *DEVICE, '--no-run'])
     count = check_tests(run([*qemu, tests, '--list']))
     result = {'arm64': rust('ARM64', [*qemu, tests, '--test-threads=1'], SCREEN, count),
-              'protocol_arm64': protocol_count, 'rgb': scenes_count}
+              'protocol_arm64': protocol_count, 'layers_arm64': layers, 'rgb': scenes_count}
     clock = out / 'clock.o'
     run([prefix + 'gcc', '-std=c11', '-Werror', '-c', KIT / 'clock.c', '-o', clock])
     capture = executable(['rustc', '--tests', *DEVICE, '--', '-C', f'link-arg={clock}',
