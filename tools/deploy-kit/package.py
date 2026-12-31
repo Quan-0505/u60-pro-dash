@@ -116,23 +116,48 @@ def payloads(base, binary, prior=None, prior_sha=None):
     return files, rollback, pins
 
 
-def archive(path, files):
+def upgrade(base, binary, directory, trusted):
+    """Promote the last candidate, or retain its actual predecessor on a bit-identical rebuild."""
+    install, rollback, pins = verify(directory, trusted)
+    if install['m7-init'] != regular(base / 'u60-native-dash', 65536):
+        raise ValueError('Different M7 parent')
+    identical = binary == install['screen-candidate']
+    with tempfile.TemporaryDirectory(prefix='u60-prior-') as tmp:
+        prior = Path(tmp).resolve()
+        if identical and pins['PREVIOUS'] == M7:
+            result = payloads(base, binary)
+        else:
+            sources = {
+                'u60-native-dash': rollback['previous-init'] if identical else install['u60-native-dash'],
+                'screen-candidate': rollback['previous-screen'] if identical else install['screen-candidate'],
+                'display.sh': rollback['previous-display.sh'] if identical else install['display.sh'],
+                'm7-init': install['m7-init'],
+            }
+            for name, data in sources.items():
+                (prior / name).write_bytes(data)
+            result = payloads(base, binary, prior, pins['PREV_INIT' if identical else 'INIT'])
+    if identical and result != (install, rollback, pins):
+        raise ValueError('Same binary but service or recovery contents changed')
+    return result, 'identical-rebuild' if identical else 'upgrade'
+
+
+def archive(path, files, mode=0o700):
     with path.open('xb') as raw, gzip.GzipFile(filename='', fileobj=raw, mode='wb',
                                                compresslevel=6, mtime=0) as gz:
         with tarfile.open(fileobj=gz, mode='w|', format=tarfile.USTAR_FORMAT) as tar:
             for name, data in sorted(files.items()):
                 item = tarfile.TarInfo(name)
-                item.mode = 0o700
+                item.mode = mode
                 item.size = len(data)
                 tar.addfile(item, io.BytesIO(data))
 
 
-def inspect(path, expected):
+def inspect(path, expected, mode=0o700):
     result = {}
     with tarfile.open(path, 'r:gz') as tar:
         for member in tar:
             name = member.name
-            if (name in result or name not in expected or not member.isfile() or member.mode != 0o700
+            if (name in result or name not in expected or not member.isfile() or member.mode != mode
                     or not 0 < member.size <= LIMIT):
                 raise ValueError('Unexpected archive member')
             result[name] = tar.extractfile(member).read()
@@ -201,3 +226,78 @@ def prepare(output, payload, source):
         verify(folder, sums['manifest.json'])
         os.rename(folder, output)
     return sums['manifest.json']
+
+
+def framework_name(report):
+    name = report['framework']['file']
+    if not re.fullmatch(r'u60-framework-\d+\.\d+\.\d+\.tar\.gz', name):
+        raise ValueError('Invalid framework filename')
+    return name
+
+
+def delivery_files(folder, report):
+    if (report['device'] != 'not-run' or not report['lab'] or report['backend'] != 'native-rgb565'
+            or report['command'] not in ('gate', 'release')
+            or report['source']['inputs_sha256'] != report['source_sha256']):
+        raise ValueError('Incomplete release evidence')
+    kit = framework_name(report)
+    screen = regular(folder / 'u60-screen')
+    executable(screen)
+    if sha(screen) != report['binary_sha256'] or sha(regular(folder / kit)) != report['framework']['sha256']:
+        raise ValueError('Mismatched screen or framework')
+    demo = report['visual']['demo']
+    if (demo['captures'] != 4320 or demo['variants'] != 2160 or demo['native_sha256'] != sha(screen)
+            or demo['slint_sha256'] == demo['native_sha256']
+            or sha(regular(folder / 'demo.sha256')) != demo['sha256']):
+        raise ValueError('Invalid demo checksums')
+    pair = folder / 'pair'
+    install, _, pins = verify(pair, report['archive'])
+    if (screen != install['screen-candidate'] or pins['BINARY'] != sha(screen)
+            or json.loads(regular(pair / 'manifest.json', 65536))['source'] != report['source']):
+        raise ValueError('Archive does not match this build')
+    values = {'u60-screen': sha(screen), kit: report['framework']['sha256'], 'demo.sha256': demo['sha256']}
+    for name in ('install.tar.gz', 'rollback.tar.gz', 'manifest.json', 'SHA256SUMS'):
+        values['pair/' + name] = sha(regular(pair / name, LIMIT * 2))
+    return values
+
+
+def finalize(folder, report):
+    data = canonical(report)
+    values = delivery_files(folder, report)
+    values['report.json'] = sha(data)
+    with (folder / 'SHA256SUMS').open('xb') as sums:
+        sums.write(checksums(values))
+    with (folder / 'report.json').open('xb') as out:
+        out.write(data)
+    return values['report.json']
+
+
+def publish(out, report, payload):
+    """Expose one closed, verified directory only after all checks passed."""
+    delivery = out / 'delivery'
+    if delivery.exists() or delivery.is_symlink():
+        raise FileExistsError(delivery)
+    with tempfile.TemporaryDirectory(dir=out) as tmp:
+        stage = Path(tmp)
+        for name in ('u60-screen', 'demo.sha256', framework_name(report)):
+            (stage / name).write_bytes(regular(out / name))
+        (stage / 'u60-screen').chmod(0o700)
+        manifest = prepare(stage / 'pair', payload, report['source'])
+        digest = finalize(stage, {**report, 'archive': manifest})
+        verify_release(stage, digest)
+        if delivery.exists() or delivery.is_symlink():
+            raise FileExistsError(delivery)
+        stage.rename(delivery)
+    return delivery, manifest, digest
+
+
+def verify_release(folder, expected):
+    data = regular(folder / 'report.json', 65536)
+    if sha(data) != expected:
+        raise ValueError('Release report SHA-256 mismatch')
+    values = delivery_files(folder, json.loads(data))
+    values['report.json'] = expected
+    if {p.relative_to(folder).as_posix() for p in folder.rglob('*')} != {*values, 'pair', 'SHA256SUMS'}:
+        raise ValueError('Unexpected file in delivery')
+    if regular(folder / 'SHA256SUMS', 4096) != checksums(values):
+        raise ValueError('Incomplete delivery checksums')

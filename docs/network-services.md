@@ -1,5 +1,7 @@
 # 网络服务管理
 
+> **历史参考**　本文描述原有系统和部署方式。旧安装入口已[归档](../archive/README.md)，请勿将旧命令用于现役 5.15。当前验收和本地交付见 [Phase 5](phase-5.md)。
+
 本 fork 的 Web 管理页提供 **Network → Proxies** 和 **Network → Tailscale**，地址分别为 `/console/#network/proxy`、`/console/#network/tailscale`。需要运行包含这些页面的 fork 版后台；原厂 Web 管理程序与旧版后台不会自动增加入口。
 
 机身统一放在「网络」：「VPN 与组网」提供 Tailscale 和 WireGuard 两个入口。Tailscale 内集中提供「连接与登录」「网络设置」「连通性检测」「安装与更新」，概览快捷入口也进入同一菜单。代理位于「代理 → 具体服务」。Web 对应入口也位于 Network。每种代理独立安装、配置和启停，可同时运行；没有全局选中内核或自动停掉其他服务的逻辑。仅在实际监听端口或接管规则冲突时拒绝启动，并保留已运行服务。

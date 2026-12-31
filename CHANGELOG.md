@@ -1,8 +1,14 @@
 # Changelog
 
-Notable changes to OpenU60 (the `zte-agent` for the ZTE U60 Pro, and the iOS, Android and web apps). Each version has a [GitHub release](https://github.com/jesther-ai/open-u60-pro/releases) with the `zte-agent` binary for the router (aarch64, musl), `THIRD_PARTY_NOTICES.md` and the license texts. `./setup.sh` downloads the binary from the latest release.
+本分支独立维护。下方早期版本保留 OpenU60 的历史记录。框架版本与设备系统版本分别管理。
 
 ## [Unreleased]
+
+### U60 Pro 5.15 · Phase 5
+
+- 收敛为现役小屏、6060 管理端与 [observatory](observatory/) 只读观测端。M9 参考树、补丁和旧部署入口按 [Phase 4 提交](archive/README.md)归档并继续回归。
+- 新增 `xtask framework`，从四个 MIT 库导出版本为 `0.1.0` 的独立工作区，在仓库外运行模拟屏与协议对照。
+- 新增 [Phase 5 验收与本地打包](docs/phase-5.md)，核对两套 ARM64 构建共 4,320 次演示输出。相同版本重建保留最近一次不同的回退版本。停止旧标签自动发布。
 
 ### U60 Pro 5.15 · Phase 4
 

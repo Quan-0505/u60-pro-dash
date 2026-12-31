@@ -1,15 +1,15 @@
 """Offline contract and publication checks for the 5.15 production lane."""
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-import i18n
-from i18n import ROOT, SCREEN
-
 KIT = Path(__file__).resolve().parent
+ROOT = KIT.parents[1]
+SCREEN = ROOT / 'u60-screen-515'
 BASE = KIT / 'baseline'
 PY = [sys.executable, '-I', '-B', '-X', 'utf8']
 SPECIAL = {'wifi-master', 'mobile-modes', 'quick-controls'}
@@ -122,32 +122,47 @@ def scan(name, data, additions):
         raise ValueError(f'Check new lines for sensitive data: {name}')
 
 
+def require_clean():
+    if git('status', '--porcelain', '--untracked-files=all'):
+        raise ValueError('Build releases from a clean checkout')
+
+
+def local_path(path):
+    # Normalize parent components without resolving redirected inputs.
+    normalized = Path(os.path.abspath(path))
+    if normalized != path.resolve() or normalized.is_symlink():
+        raise ValueError(f'Redirected input: {path.name}')
+    return normalized
+
+
+def observatory_moves(commit):
+    raw = git('diff', '--name-status', '-z', '--find-renames=100%', '--diff-filter=R',
+              commit, '--', 'refactor', 'observatory')
+    rows = iter(raw.decode().rstrip('\0').split('\0') if raw else ())
+    return {new for status, old, new in zip(rows, rows, rows, strict=True)
+            if status == 'R100' and old.startswith('refactor/')
+            and new == 'observatory/' + old.removeprefix('refactor/')}
+
+
 def publication(commit):
     # Inspect the working tree including untracked files. Never echo matched values.
     changed = paths(git('diff', '--name-only', '-z', '--no-renames', '--diff-filter=AMT',
                         commit, '--'))
     new = paths(git('ls-files', '--others', '--exclude-standard', '-z'))
+    moved = observatory_moves(commit)
     for name in sorted(changed | new):
         path = ROOT / name
         if path.resolve() != path or not path.is_file() or path.stat().st_size > 1024 * 1024:
             raise ValueError(f'Invalid public path: {name}')
         content = path.read_bytes()
         additions = content
-        if name in changed:
+        if name in moved:
+            additions = b''  # Exact relocation of an existing fixture. Still enforce name and size.
+        elif name in changed:
             diff = git('diff', '--no-ext-diff', '--no-textconv', '--no-renames', '-U0',
                        commit, '--', name)
             additions = b'\n'.join(line[1:] for line in diff.splitlines() if line.startswith(b'+'))
         scan(name, content, additions)
-
-
-def assemble(path, lab=False):
-    subprocess.run([*PY, ROOT / 'refactor/prepare.py', *(['--lab'] if lab else []), path],
-                   cwd=ROOT, check=True)
-    if not lab:
-        if assembly_hash(path) != baseline()['m9_tree']:
-            raise ValueError('M9 assembly differs from the pinned public reference')
-        subprocess.run([*PY, 'scripts/i18n/build.py', '--check'], cwd=path, check=True)
-        subprocess.run(['node', 'u60-screen/scripts/export-catalog.cjs', '--check'], cwd=path, check=True)
 
 
 def baseline():
@@ -165,12 +180,7 @@ def check():
         raise ValueError('Unreviewed feature removal, addition or group change')
     subprocess.run(['node', 'scripts/export-catalog.cjs', '--check'], cwd=SCREEN, check=True)
     subprocess.run([*PY, 'scripts/i18n/build.py', '--check'], cwd=ROOT, check=True)
-    subprocess.run(['node', 'u60-screen/scripts/export-catalog.cjs', '--check'], cwd=ROOT, check=True)
-    for name in ('shared/screen_preferences.rs', 'design/product-ui/src/features.json'):
-        if read(ROOT / name) != read(SCREEN / 'supplement' / name):
-            raise ValueError(f'Stale 5.15 mirror: {name}')
     for name, digest in pinned['files'].items():
         if sha(read(ROOT / name)) != digest:
             raise ValueError(f'Frozen input changed: {name}')
-    i18n.check()
     print(f"OK {len(pinned['features'])} features, frame v1, locales, pinned inputs and public diff")

@@ -1,3 +1,5 @@
+> **上游历史说明**　旧路径在[归档](archive/README.md)中保留。现行开发与本地交付请使用[项目入口](README.md)。
+
 > **u60-pro-dash fork**：React 管理界面、Rust/Slint 机身屏幕与网络服务管理。
 > [产品界面与验收](docs/product-ui-migration.md) · [项目部署](docs/deployment.md) · [小屏预览](u60-screen/README.md) · [界面语言](docs/languages.md) · [网关说明](local-tools/tailscale-gateway/README.md) · [网络服务管理](docs/network-services.md) · [同步上游与二开流程](FORK.md)
 

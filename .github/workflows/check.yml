@@ -1,0 +1,51 @@
+name: U60 dashboard offline checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check schema, translations and recovery contracts
+        run: python3 -IB -X utf8 xtask check
+      - name: Validate the frozen Phase 4 archive separately
+        run: python3 -IB -X utf8 xtask archive "$RUNNER_TEMP/history"
+      - name: Verify shared telemetry and public projections
+        run: |
+          cargo test --locked -p core-protocol --lib
+          cargo build --locked -p core-protocol --example contract
+          node core-protocol/tests/parity.cjs target/debug/examples/contract
+      - name: Verify HAL, firmware profiles and the screen engine
+        run: |
+          cargo fmt --check -p hal-device -p adapter-firmware -p screen-engine
+          cargo test --locked -p hal-device --lib
+          cargo test --locked -p hal-device -p adapter-firmware -p screen-engine --all-features --lib
+          python3 -IB -X utf8 xtask capabilities
+      - name: Build and test the standalone source kit offline
+        run: python3 -IB -X utf8 xtask framework
+      - name: Verify synthetic console and retention data
+        env:
+          U60_SSH_HOST: ''
+        run: |
+          node observatory/console/tests/run.cjs
+          python3 -IB -X utf8 observatory/tests/retention.py
+      - name: Check clean regeneration
+        run: |
+          python3 -IB -X utf8 xtask generate
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+          git diff --check 40fbad347ee2da8fc652a9939d79cba57f53a8dd HEAD

@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from i18n import ROOT
+from checks import ROOT
 
 
 def replace_once(path, old, new):
@@ -31,7 +31,7 @@ def legacy_pages(stage, command, env):
     return {'dashboard_suites': len(tests), 'preview_suites': len(previews)}
 
 
-def browser(web, production=True, dashboard=False):
+def browser(web, production=True, historical=None):
     import pwd
 
     with tempfile.TemporaryDirectory(prefix='u60-browser-') as tmp:
@@ -55,18 +55,19 @@ def browser(web, production=True, dashboard=False):
             (stage / 'core-protocol').mkdir()
             shutil.copyfile(ROOT / 'core-protocol/browser.js', stage / 'core-protocol/browser.js')
             for part in ['console', 'portal']:
-                shutil.copytree(ROOT / 'refactor' / part, stage / 'refactor' / part,
+                shutil.copytree(ROOT / 'observatory' / part, stage / 'observatory' / part,
                                 ignore=shutil.ignore_patterns('node_modules', '.git', '*.private.*'))
-            if dashboard:
+            if historical is not None:
                 shutil.copytree(ROOT / 'zte-agent/ui', stage / 'zte-agent/ui',
                                 ignore=shutil.ignore_patterns('node_modules', '*.private.*'))
                 shutil.copyfile(Path(__file__).with_name('browser-options.cjs'),
                                 stage / 'browser-options.cjs')
                 for screen in ('u60-screen', 'u60-screen-515'):
-                    shutil.copytree(ROOT / screen / 'preview', stage / screen / 'preview')
+                    source = historical if screen == 'u60-screen' else ROOT
+                    shutil.copytree(source / screen / 'preview', stage / screen / 'preview')
                     dest = stage / screen / 'scripts/tests/navigation.cjs'
                     dest.parent.mkdir(parents=True)
-                    shutil.copyfile(ROOT / dest.relative_to(stage), dest)
+                    shutil.copyfile(source / dest.relative_to(stage), dest)
                 catalog = Path('u60-screen-515/assets/catalog.json')
                 (stage / catalog.parent).mkdir()
                 shutil.copyfile(ROOT / catalog, stage / catalog)
@@ -74,18 +75,18 @@ def browser(web, production=True, dashboard=False):
             env['U60_TEST_LEGACY_EDITOR'] = '1'
         if command:
             stage.chmod(0o711)
-            for tree in [app, stage / 'core-protocol', stage / 'refactor', stage / 'zte-agent',
+            for tree in [app, stage / 'core-protocol', stage / 'observatory', stage / 'zte-agent',
                          stage / 'u60-screen', stage / 'u60-screen-515']:
                 for f in tree.rglob('*'):
                     f.chmod(0o755 if f.is_dir() else 0o644)
                 if tree.exists():
                     tree.chmod(0o755)
         if production:
-            subprocess.run([*command, 'node', 'refactor/console/tests/run.cjs', '--browser'],
+            subprocess.run([*command, 'node', 'observatory/console/tests/run.cjs', '--browser'],
                            cwd=stage, env=env, check=True, timeout=240)
         subprocess.run([*command, 'node', 'u60-web/tests/production-browser.cjs'],
                        cwd=stage, env=env, check=True, timeout=240)
-        if dashboard:
+        if historical is not None:
             return legacy_pages(stage, command, env)
 
 

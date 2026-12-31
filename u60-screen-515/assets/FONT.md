@@ -11,7 +11,7 @@
 普通构建直接使用仓库内的完整字体，不需要 Python 字体工具或联网下载。需要重新生成时，使用上述固定版本的源字体（脚本验证 SHA-256）：
 
 ```bash
-python3 u60-screen/scripts/subset-font.py /path/to/NotoSansSC\[wght\].ttf
+python3 u60-screen-515/scripts/subset-font.py /path/to/NotoSansSC\[wght\].ttf
 ```
 
 默认保留上游全部字符，支持真实中文短信、SSID 和设备名称。它仍然不是覆盖所有语言与彩色 emoji 的通用字库。`--ui-only` 可生成仅包含 `ui/*.slint`、`src/**/*.rs`、`assets/*.json` 和 ASCII 的预览子集；该模式不能用于正式机身构建。完整字库约 18 MB，增加静态产物体积以换取动态内容的文字覆盖。
@@ -28,5 +28,5 @@ Slint 软件渲染默认不启用 hinting，并按 1/4 像素放置水平字形�
 - 同样遵循 [OFL 1.1](OFL.txt)，版权保留在字体中，修改后更名为 U60 Hangul。
 
 ```bash
-python3 u60-screen/scripts/hangul-font.py /path/to/NotoSansKR\[wght\].ttf
+python3 u60-screen-515/scripts/hangul-font.py /path/to/NotoSansKR\[wght\].ttf
 ```

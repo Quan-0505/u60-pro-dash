@@ -1,5 +1,7 @@
 # Phase 3 · 硬件与固件边界
 
+> 本文记录阶段设计。现行构建、归档、安装包校验和输出路径以 [Phase 5 交付手册](phase-5.md)为准。
+
 下文记录 Phase 3 的接口和构建方式。当前小屏引擎、设备特性与验收见 [Phase 4](phase-4.md)。
 
 现役构建仍选用原厂 5.15。Linux 驱动在设备构建中启用。固件选择由接入端显式指定，不根据断线、字段缺失或机型字符串自动切换。7.3.9 仅有离线只读投影，未接入设备控制或安装流程。
@@ -48,7 +50,7 @@ cargo test --offline --locked -p hal-device -p adapter-firmware --all-features -
 
 设备构建临时使用 `.u60-work/screen-source/`。入口清单只重定位同级库，使用相对链接引用实际源码、资源和锁文件，保持传递依赖关系。工具检查 Cargo 产物的清单来源，并清理本次创建的工作区。已有同名目录不会覆盖。同一检出不能同时运行两次设备构建。
 
-修改能力时先核实响应和可写条件，再更新适配层、正反例及目录映射。用 `cargo run --locked --offline -p adapter-firmware --example manifest` 审阅三列差异。`contracts.json` 中的 `capabilities_v1` 固定按键排序、无空白 JSON 的 SHA-256。M9 重建也校验工作区成员和锁文件，变更后须核对 `refactor/base.sha256` 与重建树。不得通过重录屏幕基线消除差异。
+修改能力时先核实响应和可写条件，再更新适配层、正反例及目录映射。用 `cargo run --locked --offline -p adapter-firmware --example manifest` 审阅三列差异。`contracts.json` 中的 `capabilities_v1` 固定按键排序、无空白 JSON 的 SHA-256。历史 M9 用[归档点](../archive/README.md)的工作区和锁文件重建，日常变更无需更新其清单。不得通过重录屏幕基线消除差异。
 
 ## 打包与回退
 

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import browser
 import checks
+import package
 from checks import BASE, KIT, PY, ROOT, SCREEN, sha
 
 TARGET = 'aarch64-unknown-linux-musl'
@@ -89,20 +90,36 @@ def capabilities():
     return manifest
 
 
-def host(m9, lab):
+def parity(folder, runner):
+    output = run(['node', 'core-protocol/tests/parity.cjs', runner], folder)
+    count = re.search(r'PASS (\d+) Rust/browser cases', output)
+    if not count or int(count[1]) < 2107:
+        raise ValueError('Incomplete Rust/browser protocol coverage')
+    print(output.strip(), flush=True)
+    return int(count[1])
+
+
+def host(fixtures, lab):
+    m9 = fixtures / 'm9'
+    legacy = fixtures / 'legacy'
     if not os.access('/usr/bin/sqlite3', os.X_OK):
         raise ValueError('The plugin round-trip test needs /usr/bin/sqlite3 inside the lab')
     result = {}
     # Deployment fixtures restart background daemons. Keep even orphaned children in the suite.
     isolate = ['unshare', '--pid', '--fork', '--mount-proc', '--kill-child=KILL',
                '--propagation', 'private'] if lab else []
-    for name in ('scripts/tests', 'u60-screen-515/scripts/tests', 'u60-screen/scripts/tests'):
-        output = run([*isolate, *PY, '-m', 'unittest', 'discover', '-s', name])
+    for key, folder, name, minimum in [
+        ('gateway', ROOT, 'scripts/tests', 4),
+        ('u60-screen-515/scripts/tests', ROOT, 'u60-screen-515/scripts/tests', 7),
+        ('scripts/tests', legacy, 'scripts/tests', 48),
+        ('u60-screen/scripts/tests', legacy, 'u60-screen/scripts/tests', 7),
+    ]:
+        output = run([*isolate, *PY, '-m', 'unittest', 'discover', '-s', name], folder)
         count = int(re.search(r'Ran (\d+) tests?', output)[1])
-        if count < (48 if name == 'scripts/tests' else 7) or 'skipped=' in output:
-            raise ValueError(f'Unexpected coverage: {name}')
-        result[name] = count
-    run([*PY, 'refactor/tests/retention.py'])
+        if count < minimum or 'skipped=' in output:
+            raise ValueError(f'Unexpected coverage: {key}')
+        result[key] = count
+    run([*PY, 'observatory/tests/retention.py'])
     result['retention'] = 'pass'
     result['protocol'] = rust('protocol', ['cargo', 'test', *LOCK, '-p', 'core-protocol', '--lib'],
                               ROOT, 18)
@@ -116,12 +133,7 @@ def host(m9, lab):
     print(f"OK {result['capabilities']} capability declarations on 3 profiles", flush=True)
     runner = executable(['build', *LOCK, '-p', 'core-protocol', '--example', 'contract'],
                         ROOT, 'contract')
-    output = run(['node', 'core-protocol/tests/parity.cjs', runner])
-    count = re.search(r'PASS (\d+) Rust/browser cases', output)
-    if not count or int(count[1]) < 2107:
-        raise ValueError('Incomplete Rust/browser protocol coverage')
-    result['protocol_cases'] = int(count[1])
-    print(output.strip(), flush=True)
+    result['protocol_cases'] = parity(ROOT, runner)
     excluded = [arg for name in SHARED for arg in ('--exclude', name)]
     for label, folder in [('root', ROOT), ('m9', m9)]:
         web = folder / 'u60-web'
@@ -136,13 +148,9 @@ def host(m9, lab):
     result['screen515'] = rust('screen515', host_screen, SCREEN, 110, U60_PAGE_INVENTORY=str(registry))
     result['registry_v1'] = checks.registry(registry)
     result['m9_screen'] = rust('m9_screen', host_screen, m9 / 'u60-screen', 87)
-    for name, count in [('insight', 17), ('peers', 1), ('watch', 1), ('mirror', 10)]:
-        result[name] = rust(name, ['cargo', 'test', *LOCK], m9 / 'observer' / name, count)
-    run(['rustc', '--edition', '2021', '--test', 'observer/mesh/decision.rs', '-o', 'mesh-tests'], m9)
-    result['mesh'] = rust('mesh', ['./mesh-tests'], m9, 2)
-    if sum(result[k] for k in ('insight', 'peers', 'watch', 'mirror', 'mesh')) < 74:
-        raise ValueError('Observer coverage decreased')
-    suites = browser.browser(ROOT / 'u60-web', dashboard=lab)
+    result.update(observer(m9, fixtures / 'mesh-reference'))
+    result['observatory'] = observer(ROOT / 'observatory', fixtures / 'mesh-current')
+    suites = browser.browser(ROOT / 'u60-web', historical=legacy if lab else None)
     if lab:
         result.update(suites)
     result['console_and_ufi'] = 'pass'
@@ -156,14 +164,63 @@ def host(m9, lab):
         browser.legacy_fixture(fixture)
     result['legacy_editor_fixture'] = 'pass'
     if lab:
-        lab_tree = m9.parent / 'lab'
-        checks.assemble(lab_tree, lab=True)
+        lab_tree = fixtures / 'lab'
         screenshots = m9.parent / 'lab-images'
         screenshots.mkdir()
         for key, path, count in [('lab_screen', 'u60-screen', 90), ('lab_mirror', 'observer/mirror', 12)]:
             result[key] = rust(key, ['cargo', 'test', *LOCK, '--', '--test-threads=1'],
                                lab_tree / path, count, M5_LAB='isolated-linux',
                                M5_SCREEN_OUTPUT=str(screenshots))
+    return result
+
+
+def proxy_tests(samples, m9):
+    names = ['proxy::tests::external_engine_accepts_service_runtime',
+             'proxy::geodata::tests::external_complete_databases_and_truncated_copy',
+             'proxy::settings::tests::running_settings_restart_and_restore_after_a_failed_start']
+    pins = json.loads((BASE / 'proxy.json').read_bytes())
+    if set(pins) != {'mihomo', 'geoip.dat', 'geosite.dat'}:
+        raise ValueError('Unexpected proxy fixtures')
+    report = dict(tests=names, remaining=sorted(IGNORED - set(names)), fixtures=pins)
+    with tempfile.TemporaryDirectory(prefix='u60-proxy-') as td:
+        work = Path(td)
+        for name, expected in pins.items():
+            data = package.regular(samples / name)
+            if sha(data) != expected:
+                raise ValueError(f'Unexpected sample: {name}')
+            (work / name).write_bytes(data)
+        (work / 'mihomo').chmod(0o700)
+        wrapper = work / 'validate'
+        wrapper.write_text("""#!/bin/sh
+set -eu
+test "$1" = "-t"
+base=$(dirname "$0")
+echo check >> "$base/count"
+exec qemu-aarch64 "$base/mihomo" "$@"
+""")
+        wrapper.chmod(0o700)
+        opts = [*LOCK, '-p', 'zte-agent', '--bin', 'zte-agent']
+        for label, folder in [('root', ROOT), ('m9', m9)]:
+            app = executable(['build', *opts], folder, 'zte-agent')
+            suite = executable(['test', *opts, '--no-run'], folder, 'zte-agent')
+            report[label] = rust(label + ' proxy', [suite, '--ignored', '--test-threads=1', '--exact', *names],
+                                 folder, len(names), U60_PROXY_TEST_ENGINE=str(wrapper),
+                                 U60_GEOIP_TEST_FILE=str(work / 'geoip.dat'),
+                                 U60_GEOSITE_TEST_FILE=str(work / 'geosite.dat'), U60_AGENT_TEST_BINARY=str(app))
+        if (work / 'count').read_text().splitlines() != ['check'] * 4:
+            raise ValueError('Incomplete proxy runtime checks')
+        report['config_checks'] = 4
+    return report
+
+
+def observer(folder, mesh):
+    result = {}
+    for name, count in [('insight', 17), ('peers', 1), ('watch', 1), ('mirror', 10)]:
+        result[name] = rust(name, ['cargo', 'test', *LOCK], folder / 'observer' / name, count)
+    run(['rustc', '--edition', '2021', '--test', 'observer/mesh/decision.rs', '-o', mesh], folder)
+    result['mesh'] = rust('mesh', [mesh], folder, 2)
+    if sum(result[k] for k in ('insight', 'peers', 'watch', 'mirror', 'mesh')) < 74:
+        raise ValueError('Observer coverage decreased')
     return result
 
 
@@ -320,6 +377,27 @@ def check_frames(folder, manifest='frames.sha256', pattern='*.png', minimum=120,
     if len(expected) < minimum or bad:
         raise ValueError(f'Unexpected visual frames: {sorted(bad)}')
     return len(actual)
+
+
+def services():
+    """Build the live 6060 and read-only workers separately from the display kit."""
+    results = {}
+    options = [*LOCK, '--release', '--target', TARGET]
+    observer = ROOT / 'observatory/observer'
+    for folder, name, count in [(ROOT, 'zte-agent', 0), (observer / 'insight', 'u60-insight', 17),
+                                (observer / 'mirror', 'u60-view', 10)]:
+        args = [*options, '-p', name, '--bin', name]
+        record = {}
+        if count:
+            suite = executable(['test', *args, '--no-run'], folder, name)
+            record['tests'] = rust('ARM64 ' + name, ['qemu-aarch64', suite, '--test-threads=1'], folder, count)
+        binary = executable(['build', *args], folder, name)
+        data = binary.read_bytes()
+        package.executable(data)
+        if '(NEEDED)' in run(['readelf', '-d', binary], folder, LC_ALL='C'):
+            raise ValueError(f'Unexpected dynamic dependency in {name}')
+        results[name] = dict(record, sha256=sha(data), bytes=len(data), static=True)
+    return results
 
 
 def arm(prefix, out):

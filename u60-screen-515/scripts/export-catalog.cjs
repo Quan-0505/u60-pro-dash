@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8').replace(/\r\n/g, '\n');
 const { groups, features } = JSON.parse(read('assets/catalog.json'));
 const ids = new Set(features.map(f => f.id));
-const model = JSON.parse(read('supplement/design/product-ui/src/features.json'));
+const model = JSON.parse(read('../design/product-ui/src/features.json'));
 const required = new Set([...model.map(f => f.id), 'wifi-master', 'mobile-modes', 'quick-controls']);
 if (features.length !== ids.size || ids.size !== required.size || [...required].some(id => !ids.has(id)))
   throw new Error('Missing, duplicated or unknown 5.15 feature');

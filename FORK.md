@@ -1,15 +1,15 @@
 # 维护策略
 
-[Quan-0505/u60-pro-dash](https://github.com/Quan-0505/u60-pro-dash) 独立演进。项目保留 [locez/u60-pro-dash](https://github.com/locez/u60-pro-dash) 与 [OpenU60](https://github.com/jesther-ai/open-u60-pro) 的来源记录。上游改动按需求逐项评审、挑选和测试，历史同步脚本只用于复核，不接入日常合并与发布流程。
+[Quan-0505/u60-pro-dash](https://github.com/Quan-0505/u60-pro-dash) 独立演进。项目保留 [locez/u60-pro-dash](https://github.com/locez/u60-pro-dash) 与 [OpenU60](https://github.com/jesther-ai/open-u60-pro) 的来源记录。上游改动按需求逐项评审、挑选和测试，同步脚本已随旧实现归档。
 
 ## 现役与兼容范围
 
-- 5.15 新功能进入 `u60-screen-515/`。根工作区保留服务端，旧小屏和 M9 拼装层按 [Phase 1 手册](docs/phase-1.md) 管理。
-- 6060 管理端和桌面只读控制台分开交付。共用 [Phase 2 契约](docs/phase-2.md)，保留各自的接入、鉴权和写操作边界。
+- 5.15 新功能进入 `u60-screen-515/`。根工作区保留服务端，旧小屏和 M9 拼装层按[历史索引](archive/README.md)复核。
+- 6060 管理端和[桌面只读控制台](observatory/)分开交付。共用 [Phase 2 契约](docs/phase-2.md)，保留各自的接入、鉴权和写操作边界。
 - 硬件驱动和模拟设备进入 `hal-device/`，固件差异进入 `adapter-firmware/`。新增入口须声明三套能力并通过 [Phase 3 验收](docs/phase-3.md)。
 - 页面注册约定、导航、主题、覆盖层和合成策略进入 [screen-engine](docs/phase-4.md)。现役构建保留 Rust/Slint 与 GPL 原生绘图路径，纯 Slint 构建供独立验证。
-- 变更须通过 `./xtask check`，设备候选还需通过 `./xtask gate p4 --lab`。原先的上游安装、OTA 和发布流程不能证明 5.15 组合可用。
-- 框架使用 SemVer，独立记录帧 ABI、安装清单和设备适配版本。当前为开发阶段，未创建新版本标签。变更写入 [CHANGELOG.md](CHANGELOG.md)。
+- 变更须通过 `./xtask check`，设备候选还需通过 [Phase 5 完整验收](docs/phase-5.md) `./xtask gate p5 --lab`。原先的上游安装、OTA 和发布流程不能证明 5.15 组合可用。
+- 框架使用 SemVer。四个库和独立包共享 `Cargo.toml` 里的 `workspace.metadata.framework.version`，当前为 `0.1.0`。帧 ABI、能力矩阵和安装清单分别版本化。变更写入 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 提交前检查私密数据
 

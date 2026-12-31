@@ -20,7 +20,7 @@
 
 这一版以移动设备功耗和文字清晰度为约束：
 
-- 背景在开发时生成，两张 320×180 PNG 合计 23,484 字节，随程序内嵌；启动时复用已有 PNG 库各解码一次，所有面板共享图像，RGB 像素共占 345,600 字节。设备不计算模糊、折射或动态光影。可运行 `python3 u60-screen/scripts/material-background.py` 重建，开发机需要 Pillow。
+- 背景在开发时生成，两张 320×180 PNG 合计 23,484 字节，随程序内嵌；启动时复用已有 PNG 库各解码一次，所有面板共享图像，RGB 像素共占 345,600 字节。设备不计算模糊、折射或动态光影。可运行 `python3 u60-screen-515/scripts/material-background.py` 重建，开发机需要 Pillow。
 - 材质使用 RGB565 可表达的中性灰与固定空间抖动，避免浅色发绿和渐变色带。正文卡片保持实底，底栏使用接近不透明的表面；文字、图表与二维码保持原有清晰度和固定布局。
 - 不增加计时器、动画或后台读取。现有充电反馈和长按进度沿用原刷新机制；熄屏、锁定和离开页面时沿用已有订阅策略。
 - 锁屏、密码键盘、编辑器及全屏确认层保留不透明底色。自动化逐像素比对确认锁屏下方弹窗变化不会透出内容。
@@ -110,9 +110,9 @@
 `0b7ef36` 的 ARM64 静态产物为 32,315,432 字节，gzip 为 18,220,154 字节，ELF section Total 为 32,307,121 字节。已通过 ADB 在设备独立临时目录运行：版本输出、真实后台认证与信号／流量／电池订阅读取、资源页离屏 RGB565 渲染均成功；测试文件随后清除。此检查未接管物理屏幕，本轮的机身目视和触摸验收仍待部署后完成。随后对编辑／确认暂停补充了曲线断点，已通过控制器回归。
 
 ```bash
-bash u60-screen/native.sh snapshot /tmp/u60-resources.png --page resources --light
-bash u60-screen/native.sh snapshot /tmp/u60-traffic.png --page traffic --language en --dark
-bash u60-screen/native.sh snapshot /tmp/u60-lock.png --page lock --light
+bash u60-screen-515/native.sh snapshot /tmp/u60-resources.png --page resources --light
+bash u60-screen-515/native.sh snapshot /tmp/u60-traffic.png --page traffic --language en --dark
+bash u60-screen-515/native.sh snapshot /tmp/u60-lock.png --page lock --light
 ```
 
 本文图片由原生程序合成数据生成，无真实热点凭据或设备记录。浏览器早期原型保留在 `preview/`；本轮界面以原生 Slint 截图为准。

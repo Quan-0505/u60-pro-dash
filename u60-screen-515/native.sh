@@ -21,7 +21,7 @@ case "$command" in
         ;;
     build-device) exec python3 -IB -X utf8 xtask build "$@" ;;
     trial|status|stop)
-        echo 'The old ADB trial targets the M9 reference. For 5.15 see docs/phase-1.md.' >&2
+        echo 'The old ADB trial targets the M9 reference. For 5.15 see docs/phase-5.md.' >&2
         exit 2
         ;;
     *) echo 'Usage: bash u60-screen-515/native.sh {preview|snapshot FILE|test|build-device}' >&2; exit 2 ;;

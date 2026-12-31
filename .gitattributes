@@ -2,7 +2,6 @@
 zte-agent/src/web/assets/*.js -text
 /xtask text eol=lf
 /tools/deploy-kit/** text eol=lf
-/u60-screen/**/*.po text eol=lf
 /u60-screen-515/**/*.sh text eol=lf
 /u60-screen-515/**/*.py text eol=lf
 /u60-screen-515/**/*.po text eol=lf
@@ -10,8 +9,14 @@ zte-agent/src/web/assets/*.js -text
 /u60-screen-515/native/frame.h text eol=lf
 /u60-screen-515/frame-v1.json text eol=lf
 /u60-screen-515/frame.schema text eol=lf
-/refactor/patches/*.patch text eol=lf
-/refactor/base.sha256 text eol=lf
 /core-protocol/** text eol=lf
 /hal-device/** text eol=lf
 /adapter-firmware/** text eol=lf
+/scripts/i18n/** text eol=lf
+/zte-agent/ui/locales.js -text
+/u60-screen-515/supplement/locales/screen.json text eol=lf
+/u60-screen-515/assets/catalog.json text eol=lf
+/observatory/**/*.rs text eol=lf
+/observatory/**/*.js text eol=lf
+/observatory/**/*.cjs text eol=lf
+/observatory/**/*.py text eol=lf

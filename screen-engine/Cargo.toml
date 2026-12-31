@@ -11,3 +11,6 @@ description = "Headless page, navigation, theme and RGB565 composition policies"
 adapter-firmware = { path = "../adapter-firmware" }
 bytemuck = "1"
 serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+hal-device = { path = "../hal-device" }

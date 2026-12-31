@@ -377,6 +377,8 @@ zte-agent links these crates from crates.io (for the router target), each under 
 
 ## MU5250-OpenUI unlock helpers (MIT)
 
+The [Phase 4 archive](archive/README.md) retains the original tools and notices.
+
 `scripts/dash/unlock.py` is derived from `scripts/zunlock.py` and `scripts/device_identity.py` in [dklasens/MU5250-OpenUI](https://github.com/dklasens/MU5250-OpenUI). Its license:
 
 ```

@@ -1,5 +1,7 @@
 # Agent OTA updates
 
+> **历史参考**　本文描述原有系统和部署方式。旧安装入口已[归档](../archive/README.md)，请勿将旧命令用于现役 5.15。当前验收和本地交付见 [Phase 5](phase-5.md)。
+
 The U60 Pro agent can update itself without a Mac companion after one successful
 `setup.sh` or `deploy.sh` bootstrap. Those scripts install the A/B slot layout
 and the small boot supervisor. OTA restarts the agent only; it does not reboot

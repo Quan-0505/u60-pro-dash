@@ -89,11 +89,6 @@
     "wireguard": "wireguard-service"
   },
   "files": {
-    "refactor/base.sha256": "0ceff25252846485cb74dc2f86b210004178fdd6f5e19f528825218e39ca58e0",
-    "refactor/patches/console.patch": "1749d78c51cc783b83e77ade4def3d21e06bd7d5c1ad9c6eb5ca51e96008c967",
-    "refactor/patches/core.patch": "1e6c94c9959cc67213d0c89cbc9111c73cba4f5d72bcafe4d1a64afa50dfc489",
-    "refactor/patches/screen.patch": "1b0e8aa923db8ebf912f952f08f54063e1ac1dbf34b07a156af3d67ba492fea1",
-    "refactor/prepare.py": "46b36e1a3291865a4a4bb3ae1727d931cfe617d5321c8e43a68886cc9799f54d",
     "u60-screen-515/Cargo.lock": "53c35d348da84f0848526910e92430c69bb463f8762d7b20c05010a429c2e55d",
     "u60-screen-515/assets/U60Sans.ttf": "b2283441a3b1ce9273aac5fdb02d392ed574aa744f3cbf9bfa15fb35dbebbea0",
     "u60-screen-515/assets/catalog.json": "8cb7e9320ffcbe9c303d75f345f48df4d1ad380c384b8790f418bc50a789307e",

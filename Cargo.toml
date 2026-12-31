@@ -2,6 +2,9 @@
 members = ["zte-agent", "euicc", "core-protocol", "hal-device", "adapter-firmware", "screen-engine"]
 resolver = "2"
 
+[workspace.metadata.framework]
+version = "0.1.0"
+
 [profile.release]
 opt-level = "s"
 lto = true

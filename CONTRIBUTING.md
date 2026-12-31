@@ -1,59 +1,15 @@
-# Contributing to open-u60-pro
+# 为 U60 Pro Dash 贡献代码
 
-Thanks for your interest in contributing! This guide will help you get started.
+先读[维护约定](FORK.md)和[构建手册](docs/phase-5.md)。从本项目保留基线提交的工作树开发。历史实现见[归档](archive/README.md)。
 
-## Prerequisites
+| 要改的内容 | 维护位置 | 最小验证 |
+| --- | --- | --- |
+| 遥测、数据单位与过期规则 | `core-protocol/` | Rust、浏览器样本对照和 `./xtask framework` |
+| 输入、显示、固件差异 | `hal-device/`、`adapter-firmware/` | Mock 与三套能力声明，`./xtask capabilities` |
+| 导航、主题、渲染与业务页面 | `screen-engine/`、`u60-screen-515/` | [注册与手势约定](docs/phase-4.md)，双后端画面基线 |
+| 6060 管理 | `zte-agent/`、`u60-web/` | 合成会话、读写权限、浏览器和网关测试 |
+| 只读观测 | `observatory/` | `node observatory/console/tests/run.cjs`，再做浏览器回归 |
 
-- **Rust toolchain** (stable, latest) — install via [rustup](https://rustup.rs/)
-- **Cross-compilation target**: `aarch64-unknown-linux-musl`
-- **ADB** (Android Debug Bridge) for deploying to the device
-- **A ZTE U60 Pro** (MU5250) with ADB access enabled
+提交前运行 `./xtask check`、`git diff --check` 与 `git diff --cached --check`。修改帧契约、目录或语言源后执行 `./xtask generate` 并审核生成差异。涉及原厂 5.15 的变更须跑 `./xtask gate p5 --lab --sdk "$U60_SDK"`，记录未执行的测试和原因。接口、能力和基准图的变动需要单独评审，避免用待验产物重写基准。
 
-## Architecture
-
-| Component | Path | Description |
-|---|---|---|
-| zte-agent | `zte-agent/` | Rust HTTP agent (Axum) running on the device: REST API, live updates (`/api/events`) and a browser UI on port 2026 |
-| iOS app | `mobile/ios/` | SwiftUI companion app |
-| Android app | `mobile/android/` | Jetpack Compose companion app |
-
-## Development Setup
-
-```bash
-# Clone the repo
-git clone https://github.com/jesther-ai/open-u60-pro.git
-cd open-u60-pro
-
-# Build the agent
-cd zte-agent
-cargo build --release --target aarch64-unknown-linux-musl
-
-# Deploy to device via ADB
-adb push target/aarch64-unknown-linux-musl/release/zte-agent /data/local/tmp/
-adb shell chmod +x /data/local/tmp/zte-agent
-```
-
-## Code Style
-
-- Run `cargo fmt` before committing
-- Run `cargo clippy` and fix all warnings
-- Follow standard Rust naming conventions
-
-## Submitting Issues
-
-- Use the provided issue templates (bug report or feature request)
-- Include device firmware version and zte-agent version when reporting bugs
-- Attach relevant logs from the agent or companion app
-
-## Submitting Pull Requests
-
-1. Fork the repository and create a feature branch from `main`
-2. Make your changes with clear, focused commits
-3. Ensure `cargo fmt` and `cargo clippy` pass
-4. Test on a real device if possible
-5. Open a PR using the pull request template
-6. Describe what changed and how you tested it
-
-## Code of Conduct
-
-This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md). Please read it before participating.
+在 [CHANGELOG.md](CHANGELOG.md) 记录兼容性影响、验证和回退办法。示例使用合成数据。请勿提交私有地址、密钥、订阅、真实设备标识、导出配置、运行日志、安装包或依赖缓存。对外分发前还需逐项核对 [第三方许可](THIRD_PARTY_NOTICES.md)。验收流程不会触发部署或发布。

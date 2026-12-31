@@ -1,13 +1,13 @@
 <div align="center">
 
-# U60 Pro · 原厂 5.15 定制小屏与全栈服务
+# U60 Pro · 5.15 小屏、路由器管理与独立仪表盘框架
 
 **中兴 U60 Pro（MU5250 / SDXPINN）原厂 OpenWrt 23.05.4（Linux 5.15）全栈定制项目**
 
-融合版 320×480 原生小屏（`u60-screen-515`） · 6060 管理面板（`u60-web` / `zte-agent`） · M7/M8/M9 分进程观测栈（`refactor/`）
+融合版 320×480 原生小屏（`u60-screen-515`） · 6060 管理面板（`u60-web` / `zte-agent`） · 只读观测端（`observatory/`）
 
 [![Target](https://img.shields.io/badge/target-aarch64--musl-805ad5?style=flat-square)](u60-screen-515)
-[![System](https://img.shields.io/badge/OpenWrt-23.05.4%20%C2%B7%20Linux%205.15-0b5?style=flat-square)](#-设备与运行环境)
+[![System](https://img.shields.io/badge/OpenWrt-23.05.4%20%C2%B7%20Linux%205.15-0b5?style=flat-square)](#设备与运行环境)
 [![UI](https://img.shields.io/badge/UI-Slint%201.18%20%2B%20Native%20RGB565-2379f4?style=flat-square)](u60-screen-515)
 [![Tests](https://img.shields.io/badge/ARM64%20tests-99%20baseline-10b981?style=flat-square)](u60-screen-515)
 
@@ -21,7 +21,9 @@
 
 ## 项目概览
 
-本仓库面向 **中兴 U60 Pro（MU5250）原厂 B 槽 5.15 系统**，在保持原厂分区、Wi-Fi 7 与基带驱动稳定不变的前提下，提供整套机身小屏、6060 本地 Web 管理端与 M7/M8/M9 分进程观测服务栈。
+现役目标为 **中兴 U60 Pro（MU5250）B 槽原厂 5.15**。开发小屏直接修改 `u60-screen-515/`。6060 管理端与桌面观测端共用状态契约，各自保留原有权限。
+
+使用四个 Rust 库开发其他设备，请从[独立框架示例](docs/framework.md)开始。构建、整体验收和本地回退包见 [Phase 5 交付手册](docs/phase-5.md)。旧实现仅在[历史对照](archive/README.md)中使用。
 
 | 目录 | 角色 | 说明 |
 | --- | --- | --- |
@@ -30,9 +32,10 @@
 | [`adapter-firmware/`](adapter-firmware/) | **固件适配** | 原厂 5.15、Mwrt 7.3.9 只读投影与 Mock 的 85 项能力声明，见 [Phase 3 手册](docs/phase-3.md) |
 | [`screen-engine/`](screen-engine/) | **小屏引擎** | 注册表、导航、覆盖层、主题和预旋转合成，见 [Phase 4 手册](docs/phase-4.md) |
 | [`u60-screen-515/`](u60-screen-515/) | **现役融合版小屏（推荐入口）** | 依赖上面四个同级库的 5.15 融合版小屏源码（7.3.9 风格原生 C 绘图引擎 + 预旋转 RGB565 直推快路径 + Slint 二三级页面 + 方案 C 四宫格真实动态锁屏），以 99 项 ARM64 单测为保留基线 |
-| [`refactor/`](refactor/) | **M7 / M8 / M9 分进程栈** | `u60d`（M2）、非特权 6060 端口 `u60-web`（M8）、只读发布器 `u60-view`（M7）、`u60-sample/journal/insight`（M4/M42）以及桌面网络中心与线路时段对照（M9） |
-| [`zte-agent/`](zte-agent/) · [`u60-web/`](u60-web/) | **6060 管理核心与前端** | 本地管理代理与 React/Vite Web 管理面板 |
-| [`u60-screen/`](u60-screen/) | **M9 基线小屏** | 供 `refactor/prepare.py` 校验 `base.sha256` 与构建基础分进程版使用 |
+| [`zte-agent/`](zte-agent/) · [`u60-web/`](u60-web/) | **6060 管理端** | 本地管理服务与 React/Vite 界面，保留鉴权和写入确认 |
+| [`observatory/`](observatory/) | **独立观测端** | 桌面控制台、只读采样和历史回放。离线演示使用合成样本 |
+| [`xtask`](xtask) · [`tools/deploy-kit/`](tools/deploy-kit/) | **构建与验收** | 框架导出、ARM64 双后端回归、成对打包与离线校验 |
+| [`archive/`](archive/) | **历史索引** | 保留旧小屏、分进程栈和旧网页的版本、校验值与恢复方式 |
 | [`euicc/`](euicc/) · [`scripts/`](scripts/) · [`docs/`](docs/) | **eSIM / 脚本 / 文档** | eSIM 库、多语言构建工具与开发文档 |
 
 ---
@@ -58,30 +61,22 @@
 
 ## 快速构建与验证
 
-### 1. 验证现役 5.15 融合版
+从保留基线提交的 Git 工作树运行。快速检查使用 Python 3.11+、Git、Node.js 24 和 POSIX sh，不需要连接设备。
 
-以 `u60-screen-515/` 为小屏开发入口，`u60-screen/` 保留给 M9 重建。三端共享模型及接入方式见 [Phase 2 手册](docs/phase-2.md)。离线依赖见 [Phase 1](docs/phase-1.md)，双后端验收和回滚流程见 [Phase 4](docs/phase-4.md)，上游关系见 [维护策略](FORK.md)。
-
-```bash
+```sh
 python3 -IB -X utf8 xtask check
-./xtask capabilities
-./xtask gate p4 --lab --sdk "$U60_SDK"
+node observatory/console/tests/run.cjs
+python3 -IB -X utf8 observatory/tests/retention.py
 ```
 
-第一条命令校验接口、85 个入口、五语资源、M9 重建和打包保护。第二条校验并输出三套能力声明。第三条在备妥离线依赖的 Linux 编译机上运行宿主机测试、模拟启动、浏览器、QEMU ARM64 和视觉回归，并构建静态程序。结果写入 `.u60-work/`。生成私有安装包与回滚包还需要可信的原始启动文件。所有命令都不会连接设备或发布产物。
+在[准备好缓存和工具链的 Linux 环境](docs/phase-5.md)选择入口。`framework` 只导出和测试四个共享库。`gate` 同时验收整套应用。`release` 在完整验收后另外生成带摘要的本地安装包与回滚包。
 
-### 2. 验证与重建 M9 分进程栈（`refactor/`）
-
-详细说明见 [`refactor/README.md`](refactor/README.md)：
-
-```bash
-# 运行离线测试（无需连接路由器）
-node refactor/console/tests/run.cjs
-python3 -I -B -X utf8 refactor/tests/retention.py
-
-# 重建完整 M9 分进程源码树（输出目录须在仓库外）
-python3 -I -B -X utf8 refactor/prepare.py ../u60-m9
+```sh
+./xtask framework
+./xtask gate p5 --lab --sdk "$U60_SDK"
 ```
+
+上述流程不部署、不连接真机、不创建标签或上传 Release。快速检查和 CI 结果不代替完整设备验收。
 
 ---
 
@@ -101,6 +96,6 @@ python3 -I -B -X utf8 refactor/prepare.py ../u60-m9
 
 - 原生小屏主体、`zte-agent` 与 `u60-web` 基于 [locez/u60-pro-dash](https://github.com/locez/u60-pro-dash)（MIT），完整第三方清单见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 与 [`README.upstream.md`](README.upstream.md)。
 - `u60-screen-515/native/` 中的原生 320×480 绘图引擎与视觉风格移植自 [Jack-bin183/Mwrt-Mu5250](https://github.com/Jack-bin183/Mwrt-Mu5250)，遵循 **GPL-3.0-or-later**（见 [`u60-screen-515/COPYING`](u60-screen-515/COPYING) 与 [`u60-screen-515/THIRD_PARTY.md`](u60-screen-515/THIRD_PARTY.md)）。
-- 面板衍生适配组件与解锁脚本致谢分别见 [`refactor/README.md`](refactor/README.md) 与 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+- 独立框架使用 [MIT](LICENSE)。历史面板适配和解锁脚本的许可及来源见[归档说明](archive/README.md)。
 
-> **隐私声明**：本仓库仅包含脱敏后的源码、资源与合成测试样本，不包含任何设备凭据、订阅链接、节点配置、私钥、真实设备号（IMEI/ICCID）或已编译二进制文件。
+> 设备备份、日志、凭据、订阅、真实设备号、SDK 与安装包留在仓库外。提交前按[维护约定](FORK.md)检查差异。

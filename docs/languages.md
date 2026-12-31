@@ -6,13 +6,13 @@ Web 的顶部和登录页提供语言选择，首次打开采用浏览器支持�
 
 机身入口为「管理 → 屏幕与安全 → 屏幕与外观 → Language / 语言」，也可在 Web 的「系统设置 → 屏幕与安全」修改机身语言。机身偏好与浏览器界面语言独立，默认简体中文。已有偏好文件无需迁移；未知语言值回退简体中文，保留颜色、亮度和休眠设置。语言切换不影响锁屏密码。
 
-已有设备使用仓库根目录的 `bash dash.sh install` 更新后台和机身屏幕。语言资源与 CJK 字体随程序打包，无需额外安装语言包。
+现役构建入口见[交付手册](phase-5.md)。语言资源与 CJK 字体随程序打包，无需额外安装语言包。
 
 桌面预览与离线截图可以指定语言：
 
 ```bash
-bash u60-screen/native.sh preview --language en
-bash u60-screen/native.sh snapshot /tmp/u60-ko.png --language ko --page lock
+bash u60-screen-515/native.sh preview --language en
+bash u60-screen-515/native.sh snapshot /tmp/u60-ko.png --language ko --page lock
 ```
 
 仅翻译项目提供的界面文案。SSID、设备名称、短信正文、用户配置、命令、接口字段值和后台原始错误保持原样。`RESET` 等确认口令保持固定。屏幕软键盘仍提供原有字母、数字和符号布局；语言切换不包含中文、日文或韩文输入法。
@@ -20,18 +20,18 @@ bash u60-screen/native.sh snapshot /tmp/u60-ko.png --language ko --page lock
 ## 维护翻译
 
 - `u60-web/src/messages.json`：当前 React 界面的文案，以原始英文为键；导航等核心文案在 `src/i18n.tsx` 中。
-- `locales/screen.json`：机身文案，以原始简体中文为键。
-- `u60-screen/translations/*/LC_MESSAGES/u60-screen.po`：生成的 Slint 资源。
+- `locales/screen.json` 和 `u60-screen-515/locale-additions.json` 分别保存基础与 5.15 扩展文案。键不能重复。`supplement/locales/screen.json` 由工具生成。
+- `u60-screen-515/translations/*/LC_MESSAGES/u60-screen.po`：生成的 Slint 资源。
 - `locales/web.json` 与 `zte-agent/ui/locales.js`：保留的旧界面资源，不再驱动 React 页面。
 
 新增文案补齐五种语言。React 使用 `t('Message {0}', value)`，Rust 使用 `i18n::tr` / `i18n::format`，Slint 使用 `@tr`。API 参数、认证头和用户内容不参与翻译；判断状态使用稳定值，不比较显示文字。运营商别名按语言转换，未知运营商名称保留原值。
 
 ```bash
-python3 scripts/i18n/build.py
-python3 scripts/i18n/build.py --check
+./xtask generate
+./xtask check
 (cd u60-web && npm test && npm run build)
 (cd u60-web && npx playwright install chromium && npm run test:browser)
-bash u60-screen/native.sh test
+bash u60-screen-515/native.sh test
 ```
 
 检查覆盖完整性、占位符、生产浏览器资源、会话和机身偏好。浏览器回归使用模拟接口；机身截图仅使用演示数据。日语和韩语的长说明仍建议由母语使用者继续校对。修订 JSON 后重新构建，不需要在线翻译服务。

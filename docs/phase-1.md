@@ -1,5 +1,7 @@
 # Phase 1 · 5.15 离线验收与可回退构建
 
+> 本文记录阶段设计。现行构建、归档、安装包校验和输出路径以 [Phase 5 交付手册](phase-5.md)为准。
+
 基线为 [Quan-0505/u60-pro-dash 的 40fbad3](https://github.com/Quan-0505/u60-pro-dash/commit/40fbad347ee2da8fc652a9939d79cba57f53a8dd)。本阶段锁定现役原厂 5.15 B 槽的功能、画面与可部署产物。工具不连接路由器，不发布版本。真机验收单独记录。
 
 ## 开发边界
@@ -9,7 +11,7 @@
 | `u60-screen-515/` | 现役小屏，独立 Cargo 工作区 | 在此保留 5.15 的交互、Slint 和 C 快路径 |
 | `u60-screen/`、`refactor/` | M9 参考实现与分进程重建 | 冻结拼装结果，新增 5.15 功能无需再写补丁 |
 | `zte-agent/`、`euicc/`、`u60-web/` | 根工作区与 6060 管理端 | 既有写操作鉴权保留在服务侧 |
-| `refactor/console/`、`refactor/portal/` | 只读观测端 | 与管理端共用数据语义，保持独立入口 |
+| `observatory/console/`、`observatory/portal/` | 只读观测端 | 与管理端共用数据语义，保持独立入口 |
 | `web/`、`design/` | 旧界面与产品定义 | 只用于参考和契约核对 |
 | `xtask`、`tools/deploy-kit/` | 校验、测试、归档 | 使用 Python 标准库编排现有工具，不加入设备运行时 |
 
@@ -21,8 +23,8 @@
 
 ```bash
 python3 -IB -X utf8 xtask check
-node refactor/console/tests/run.cjs
-python3 -IB -X utf8 refactor/tests/retention.py
+node observatory/console/tests/run.cjs
+python3 -IB -X utf8 observatory/tests/retention.py
 ```
 
 完整检查使用隔离 Linux 编译环境。所有依赖事先缓存，检出、SDK 和缓存目录须放在 `/tmp` 之外。请使用干净的独立工作树，`npm ci` 会重建依赖，Web 构建会写入忽略的 dist。
@@ -40,7 +42,7 @@ export U60_TEST_BROWSER_CHANNEL=chromium
 | 命令 | 作用 |
 | --- | --- |
 | `./xtask generate` | 再生成帧绑定、预览和五语派生资源，保留金样与页面源目录 |
-| `./xtask check` | 校验接口、私密信息与变更体积、打包负例、471 份输入和 M9 重建 |
+| `./xtask check` | 校验接口、私密信息与变更体积、打包负例、冻结输入。M9 重建已迁到 `xtask archive` |
 | `./xtask test --lab` | 增加宿主机、启动演练、控制台、两套 Web、浏览器预览与隔离触控测试 |
 | `./xtask visual` | 用 QEMU 运行原始 ARM64 测试，比较独立截图程序和原生画面 |
 | `./xtask build` | 生成静态 ARM64 屏幕程序，不代表完整验收 |
@@ -54,8 +56,8 @@ export U60_TEST_BROWSER_CHANNEL=chromium
 1. `u60-screen-515/assets/catalog.json` 是现役 19 组、85 个入口的事实源。预览从现役数据补齐新增条目，不再从旧预览反写设备目录。五语词表由 `locales/screen.json` 的 1,782 个共享词条与 `u60-screen-515/locale-additions.json` 的 66 个增补词条合成，重复或缺失会失败。
 2. `frame.schema` 生成 C/Rust 布局和 `frame-v1.json`。v1 有 43 个字段、1,316 字节、4 字节对齐。编译期检查每个字段的偏移，链接符号同时包含版本和完整布局摘要。同长度字段互换也会被发现。
 3. `tools/deploy-kit/baseline/` 保存 99 个原始 ARM64 测试名、120 张 PNG 与 28 个 RGB 场景的 SHA-256。固定时间仅链接到画面程序。QEMU 以仓库字体替代三种设备字体。原生场景另逐像素比较 RGB565 和 RGB 输出。历史测试服从原有外部依赖限制，根服务和 M9 各有相同的 8 项明确忽略项，新增忽略会失败。
-4. M9 先核对 471 份输入，再对重建的全部 541 份文件校验目录摘要。相对原版，仅预览导出器、eSIM 操作去重逻辑和六份浏览器测试有变化。6060 检查实际生产包的只读状态页，旧写编辑器另在临时副本验证。29 组旧管理页测试不含截图生成器与需额外第三方仪表盘的可选脚本。
-5. [只读 CI](../.github/workflows/phase1.yml) 运行快速检查和生成一致性校验。完整 ARM64、浏览器和私有归档在可信编译环境验收。变更扫描只对基线之后的新内容生效，不能代替人工检查历史和待发布文件。
+4. Phase 1 当时核对 471 份 M9 输入和 541 份文件。Phase 5 已按[历史归档](../archive/README.md)固定 Phase 4 快照，使用其中的 508 份输入重建两套各 574 份文件的参考树。相对原版，仅预览导出器、eSIM 操作去重逻辑和六份浏览器测试有变化。6060 检查实际生产包的只读状态页，旧写编辑器另在临时副本验证。29 组旧管理页测试不含截图生成器与需额外第三方仪表盘的可选脚本。
+5. [只读 CI](../.github/workflows/check.yml) 运行快速检查和生成一致性校验。完整 ARM64、浏览器和私有归档在可信编译环境验收。变更扫描只对基线之后的新内容生效，不能代替人工检查历史和待发布文件。
 6. ARM64 编译时把检出目录、Cargo 缓存和目标目录映射到固定的虚拟路径。若正式程序中仍含这些本机路径，构建会失败。复建时在另一份干净检出中更换 `CARGO_HOME` 与 `CARGO_TARGET_DIR`，保持工具链、SDK、编译参数与依赖一致，比较两份报告的 `binary_sha256`。更换编译器或 SDK 后必须重新验收。
 
 基准由原提交独立构建。原 C 测试驱动的非法页号从 5 修正为 7，覆盖范围扩到 0–6，原始绘图库未改。新增功能需要独立审查契约和金样变更，`generate` 不会自动接受新摘要。
@@ -70,7 +72,7 @@ export U60_TEST_BROWSER_CHANNEL=chromium
 ./xtask verify "$OUTPUT/pair" --sha256 "$TRUSTED_MANIFEST_SHA256"
 ```
 
-仅从 M7 首次迁移时同时省略两个 previous 参数。`OUTPUT` 对应本次命令打印的运行目录。`pair/` 包含 `install.tar.gz`、`rollback.tar.gz`、`manifest.json` 和 `SHA256SUMS`。单独保留构建时打印的清单摘要。校验器检查归档、成员白名单、权限、大小和摘要，不解包到设备。摘要不提供签名身份，归档与私有启动材料均不得提交或发布。
+仅从 M7 首次迁移时同时省略两个 previous 参数。`OUTPUT` 对应当前命令最终打印的 `delivery/report.json` 所在目录。`pair/` 包含 `install.tar.gz`、`rollback.tar.gz`、`manifest.json` 和 `SHA256SUMS`。单独保留构建时打印的清单摘要。校验器检查归档、成员白名单、权限、大小和摘要，不解包到设备。摘要不提供签名身份，归档与私有启动材料均不得提交或发布。
 
 ## 回滚边界
 

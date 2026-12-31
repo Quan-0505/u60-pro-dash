@@ -14,7 +14,7 @@
 | `src/` · `ui/` | Rust + Slint 主程序。`features/registry.rs` 绑定页面，`vantage.rs` 提供图层，`backend.rs` 隔离原生调用，`power_ext.rs` 提供充电保护等扩展 |
 | `native/` | 7.3.9 风格 320×480 原生 C 绘图引擎（`bridge.c`、`cover.inc`、`home.inc`、`radio.inc`、`drawing.inc`、`gfx.c` 等），遵循 GPL-3.0-or-later |
 | `frame.schema` · `schema.py` | 生成 C（`native/frame.h`）与 Rust（`src/frame.rs`）字节对齐 ABI 的单一声明 |
-| `supplement/` | 自包含所需的本地化词表、特性定义与外观偏好共享源码 |
+| `supplement/` | 由 `./xtask generate` 合并生成的语言资源。特性和外观定义沿用仓库共享源 |
 | `service/` | 设备端可回退部署与校验脚本（`generate.py`、`trial515.sh`、`boot-radio.sh`） |
 | `vendor/` | 启用像素提示的 `i-slint-renderer-software` 补丁包 |
 
@@ -41,11 +41,11 @@ python3 -IB -X utf8 xtask check
 ./xtask build --sdk "$U60_SDK"
 ```
 
-- [Phase 4 手册](../docs/phase-4.md) 说明新增页面的注册方式、双后端回归和升级回退。纯 Slint 构建只供经典界面验证。
+- [Phase 4 手册](../docs/phase-4.md) 说明页面注册方式、手势和双后端回归。纯 Slint 构建只供经典界面验证。
 - `frame.schema` 定义 v1 帧。生成的 `frame-v1.json`、`native/frame.h`、`src/frame.rs` 必须同步。新布局要先评审版本。
 - 页面目录以 `assets/catalog.json` 为准。修改源数据后运行 `./xtask generate`，再检查差异。该命令不更新金样摘要。
 - `bash u60-screen-515/native.sh preview` 与 `snapshot` 使用本目录的桌面实现。旧 ADB 试用脚本对应 M9，5.15 入口会拒绝误调用。
-- `service/trial515.sh` 是模板。只有通过 [完整构建与回滚流程](../docs/phase-1.md) 生成的脚本才含对应二进制、既有启动文件和回退路径的摘要。
+- `service/trial515.sh` 是模板。只有通过 [完整构建与回滚流程](../docs/phase-5.md) 生成的脚本才含对应二进制、既有启动文件和回退路径的摘要。
 
 ## 许可说明
 

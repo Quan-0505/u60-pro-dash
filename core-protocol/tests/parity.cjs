@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const protocol = require('../browser.js');
-const paths = require('../../refactor/console/ui/paths.js');
+const paths = require('../../observatory/console/ui/paths.js');
 const inputs = [], expected = [];
 function record(input, output) {
   inputs.push(input);

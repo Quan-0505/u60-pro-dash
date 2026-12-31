@@ -1,0 +1,13 @@
+{
+  "files": {
+    "refactor/base.sha256": "0ceff25252846485cb74dc2f86b210004178fdd6f5e19f528825218e39ca58e0",
+    "refactor/patches/console.patch": "1749d78c51cc783b83e77ade4def3d21e06bd7d5c1ad9c6eb5ca51e96008c967",
+    "refactor/patches/core.patch": "1e6c94c9959cc67213d0c89cbc9111c73cba4f5d72bcafe4d1a64afa50dfc489",
+    "refactor/patches/screen.patch": "1b0e8aa923db8ebf912f952f08f54063e1ac1dbf34b07a156af3d67ba492fea1",
+    "refactor/prepare.py": "46b36e1a3291865a4a4bb3ae1727d931cfe617d5321c8e43a68886cc9799f54d"
+  },
+  "git_tree": "67cbe51a85f113a435b65195e82640a8da601903",
+  "lab": "40866671a96016bca0a1809445a187804045b0072faa8bc65b67ae89f4ccd1d4",
+  "legacy": "706f2075382b9df89db77fe599e913604de9032880ea6fb4adae453ae02f0b55",
+  "phase4": "a3a8306852eb4da181bfd99a5bb1b21ba7db67af"
+}

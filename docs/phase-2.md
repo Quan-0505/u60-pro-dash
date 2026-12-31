@@ -1,6 +1,8 @@
 # Phase 2 · 小屏、6060 与桌面观测端的共享契约
 
-本阶段在 Phase 1 的本地提交 `d87d5b0` 上提取 [core-protocol](../core-protocol/)。现役小屏、6060、M9 仍分开构建和授权。仓库根目录是构建上下文，单独拷贝小屏、Web 或观测端子目录时会缺少同级共享库。`refactor/prepare.py` 会把受校验的共享库放进独立重建树。
+> 本文记录阶段设计。现行构建、归档、安装包校验和输出路径以 [Phase 5 交付手册](phase-5.md)为准。
+
+本阶段在 Phase 1 的本地提交 `d87d5b0` 上提取 [core-protocol](../core-protocol/)。现役小屏、6060、M9 仍分开构建和授权。仓库根目录是构建上下文，单独拷贝小屏、Web 或观测端子目录时会缺少同级共享库。Phase 5 起，已冻结的 M9 使用当时的共享库，现役四库由 `./xtask framework` 单独交付。
 
 ## 接入边界
 
@@ -21,7 +23,7 @@
 
 1. 在 `core-protocol/src/` 维护模型和 `policy.rs` 的常数。`xtask generate` 同步浏览器常数、帧绑定和语言资源。`browser.js` 是 6060、M9 只读门户和桌面共用的浏览器适配器，`browser.d.ts` 提供类型。Rust 与浏览器的计算逻辑分别实现，改动时须更新两端及差分样例。
 2. 缺失、过期或不可信的值用 `None/null`，实测零保持为零。没有 operating 主题的旧服务与已订阅但读取失败分开处理。连接正常时服务可能省略未变化的读数，按送达年龄检查。接口名、主机、原始诊断和凭据不得加进公共投影。
-3. 修改 M9 输入时审核 `refactor/base.sha256` 对应项和重建树摘要。`tools/deploy-kit/baseline/contracts.json` 记录受保护输入，更新时只调整实际变更项。保持 `arm64.txt`、`frames.sha256`、`scenes.sha256` 和 `frame_v1` 不变。不要用候选输出重录基准来消除差异。
+3. M9 兼容对照使用固定的[历史清单](../archive/README.md)。`tools/deploy-kit/baseline/contracts.json` 记录受保护输入，更新时只调整实际变更项。保持 `arm64.txt`、`frames.sha256`、`scenes.sha256` 和 `frame_v1` 不变。不要用候选输出重录基准来消除差异。
 
 ## ARM64 可复现构建
 
@@ -37,7 +39,7 @@
 
 ```bash
 python3 -IB -X utf8 xtask check
-node refactor/console/tests/run.cjs
+node observatory/console/tests/run.cjs
 cargo test --offline --locked -p core-protocol --lib
 cargo build --offline --locked -p core-protocol --example contract
 node core-protocol/tests/parity.cjs target/debug/examples/contract
