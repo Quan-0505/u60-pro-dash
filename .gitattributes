@@ -15,7 +15,8 @@ zte-agent/src/web/assets/*.js -text
 /scripts/i18n/** text eol=lf
 /zte-agent/ui/locales.js -text
 /u60-screen-515/supplement/locales/screen.json text eol=lf
-/u60-screen-515/assets/catalog.json text eol=lf
+/u60-screen-515/assets/*.json text eol=lf
+/u60-screen-515/preview/catalog-native.js text eol=lf
 /observatory/**/*.rs text eol=lf
 /observatory/**/*.js text eol=lf
 /observatory/**/*.cjs text eol=lf
