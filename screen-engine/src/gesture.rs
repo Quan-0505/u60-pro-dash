@@ -173,15 +173,13 @@ impl Deck {
         }
     }
 
-    /// Back from a home shortcut restores the control center. A shortcut taken
-    /// on a subpage returns directly to its parent without reopening the shade.
-    pub fn follow_link(&mut self, subpage: bool) -> bool {
+    /// Following any control-center shortcut dismisses the shade back to its
+    /// underlying carousel slot so the destination subpage stays unobstructed.
+    pub fn follow_link(&mut self, _subpage: bool) -> bool {
         if self.page != SHADE {
             return false;
         }
-        if subpage {
-            self.page = self.home;
-        }
+        self.page = self.home;
         true
     }
 
@@ -287,7 +285,12 @@ mod tests {
             }
             deck.select(SHADE, false, 0.0);
             assert!(deck.follow_link(false));
-            assert_eq!(deck.page(), SHADE);
+            assert_eq!(deck.page(), slot);
+            assert!(!deck.accepts(true, SHADE));
+            assert!(!deck.accepts(true, slot));
+            assert!(deck.accepts(false, slot));
+            assert!(!deck.follow_link(true));
+            assert_eq!(deck.select(SHADE, true, 0.0), Motion::OpenShade);
             assert!(deck.follow_link(true));
             assert_eq!(deck.page(), slot);
             assert!(!deck.follow_link(true));
@@ -295,6 +298,43 @@ mod tests {
             deck.select(HOME, false, 0.0);
             assert_eq!(deck.page(), HOME);
         }
+    }
+
+    #[test]
+    fn home_shade_shortcut_dismisses_shade_and_returns_cleanly_to_origin_slot() {
+        for slot in 0..=2 {
+            let mut deck = Deck::default();
+            deck.select(slot, false, 2.0);
+            assert_eq!(deck.select(SHADE, false, 0.0), Motion::OpenShade);
+            assert!(deck.follow_link(false));
+            assert_eq!(deck.page(), slot);
+            assert_eq!(deck.home(), slot);
+            assert!(!deck.accepts(true, SHADE));
+            assert!(!deck.accepts(true, slot));
+            assert!(deck.accepts(false, slot));
+
+            assert_eq!(deck.select(SHADE, true, 0.0), Motion::OpenShade);
+            assert!(deck.accepts(true, SHADE));
+            assert_eq!(deck.select(HOME, true, 0.0), Motion::CloseShade);
+            assert_eq!(deck.page(), slot);
+            assert!(!deck.accepts(true, SHADE));
+            assert!(deck.accepts(false, slot));
+        }
+    }
+
+    #[test]
+    fn closed_shade_rejects_stale_shade_input_and_preserves_dismiss_threshold() {
+        for slot in 0..=2 {
+            let mut deck = Deck::default();
+            deck.select(slot, false, 2.0);
+            assert!(!deck.accepts(false, SHADE));
+            assert!(!deck.accepts(true, SHADE));
+            assert!(!deck.follow_link(false));
+            assert!(!deck.follow_link(true));
+            assert_ne!(deck.select(HOME, false, 2.0), Motion::CloseShade);
+        }
+        assert_eq!(action(SHADE, 160, 300, 0, -45), Action::Page(HOME));
+        assert_eq!(action(SHADE, 160, 300, 0, -44), Action::Ignore);
     }
 
     #[test]

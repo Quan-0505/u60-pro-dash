@@ -71,6 +71,9 @@ impl Catalog {
         }
         localize(&mut catalog);
         let mut catalog: Self = serde_json::from_value(catalog)?;
+        if let Some(charge) = catalog.features.iter_mut().find(|f| f.id == "charge") {
+            charge.description = crate::i18n::tr("充电上限、回充差值与直供电。").into();
+        }
         catalog
             .features
             .sort_by_key(|f| !matches!(f.id.as_str(), "mobile-modes" | "power-save"));
@@ -786,7 +789,14 @@ impl State {
     }
 
     fn update_agent(&mut self, ui: &Screen) {
-        self.chrome.clock(ui, self.prefs.language);
+        if self.chrome.clock(ui, self.prefs.language)
+            && !self.security.locked
+            && !ui.get_asleep()
+            && !ui.get_pin_visible()
+            && ui.get_view() != 0
+        {
+            self.vantage.sync_subpage(ui);
+        }
         let wifi_active = !ui.get_asleep()
             && !self.security.locked
             && !ui.get_pin_visible()
@@ -2368,6 +2378,8 @@ mod navigation_tests {
             let f = c.features.iter().find(|f| f.id == id).unwrap();
             assert_eq!(c.tab_for(&f.group), 1);
         }
+        let charge = c.features.iter().find(|f| f.id == "charge").unwrap();
+        assert_eq!(charge.description, "充电上限、回充差值与直供电。");
     }
 }
 

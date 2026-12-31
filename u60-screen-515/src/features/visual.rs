@@ -29,6 +29,39 @@ pub struct Meter {
     pub value: String,
     pub permille: i32,
 }
+fn is_virtual_loopback_iface(name: &str) -> bool {
+    name == "lo"
+        || name.starts_with("dummy")
+        || name.starts_with("sit")
+        || name.starts_with("ip6tnl")
+        || name.starts_with("gre")
+        || name.starts_with("erspan")
+        || name.starts_with("ip6gre")
+        || name.starts_with("teql")
+        || name.starts_with("tunl")
+        || name.starts_with("ifb")
+}
+fn iface_rank(name: &str) -> u8 {
+    if name.starts_with("rmnet_data") || name.starts_with("wwan") || name.starts_with("ccmni") {
+        0
+    } else if name.starts_with("wlan") || name.starts_with("ap") {
+        1
+    } else if name == "br-lan"
+        || name.starts_with("br-")
+        || name.starts_with("eth")
+        || name.starts_with("usb")
+        || name.starts_with("rndis")
+        || name.starts_with("ecm")
+    {
+        2
+    } else if name.starts_with("wg") || name.starts_with("tailscale") || name.starts_with("tun") {
+        3
+    } else if is_virtual_loopback_iface(name) {
+        5
+    } else {
+        4
+    }
+}
 fn num(v: &serde_json::Value, divisor: f64) -> String {
     number(v)
         .map(|n| format!("{:.1}", n / divisor))
@@ -191,8 +224,31 @@ pub fn apply(id: &str, d: &Data, p: &mut Page) {
         "traffic" => {
             p.table.headings = [crate::i18n::tr("接口").into(), "↓ MB".into(), "↑ MB".into()];
             if let Some(list) = data(d, "interfaces").as_array() {
-                p.table.rows = list
+                let mut entries: Vec<_> = list
                     .iter()
+                    .filter(|v| {
+                        v["name"]
+                            .as_str()
+                            .is_none_or(|name| !is_virtual_loopback_iface(name))
+                    })
+                    .collect();
+                if entries.is_empty() {
+                    entries = list.iter().collect();
+                }
+                entries.sort_by(|a, b| {
+                    let na = a["name"].as_str().unwrap_or("");
+                    let nb = b["name"].as_str().unwrap_or("");
+                    let ta = number(&a["rx_bytes"]).unwrap_or(0.)
+                        + number(&a["tx_bytes"]).unwrap_or(0.);
+                    let tb = number(&b["rx_bytes"]).unwrap_or(0.)
+                        + number(&b["tx_bytes"]).unwrap_or(0.);
+                    iface_rank(na)
+                        .cmp(&iface_rank(nb))
+                        .then_with(|| tb.total_cmp(&ta))
+                        .then_with(|| na.cmp(nb))
+                });
+                p.table.rows = entries
+                    .into_iter()
                     .map(|v| {
                         row(
                             shown(&v["name"]),
@@ -250,7 +306,7 @@ pub fn apply(id: &str, d: &Data, p: &mut Page) {
                         .detail(format!(
                             "{} · {}",
                             shown(&v["ipv4"]),
-                            shown(&v["band"])
+                            super::status::client_band(&v["band"])
                         ))
                     })
                     .collect();
@@ -275,7 +331,55 @@ pub fn apply(id: &str, d: &Data, p: &mut Page) {
                 }
             }
             p.rows.clear();
+            if p.table.rows.is_empty() {
+                p.content = crate::i18n::tr("当前暂无邻区数据，点按下方按钮开始扫描。").into();
+            }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn traffic_interfaces_filter_loopback_and_prioritize_real_links() {
+        let readings = Data::from([(
+            "interfaces".into(),
+            Ok(json!([
+                {"name": "lo", "rx_bytes": 99_000_000, "tx_bytes": 99_000_000},
+                {"name": "dummy0", "rx_bytes": 1_000_000, "tx_bytes": 0},
+                {"name": "br-lan", "rx_bytes": 20_000_000, "tx_bytes": 5_000_000},
+                {"name": "wlan0", "rx_bytes": 50_000_000, "tx_bytes": 10_000_000},
+                {"name": "rmnet_data0", "rx_bytes": 120_000_000, "tx_bytes": 15_000_000}
+            ])),
+        )]);
+        let page = crate::features::page("traffic", &readings);
+        let names: Vec<_> = page.table.rows.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, vec!["rmnet_data0", "wlan0", "br-lan"]);
+    }
+
+    #[test]
+    fn neighbors_shows_empty_state_guidance_when_no_cells_present() {
+        let empty = Data::from([
+            ("nr".into(), Ok(json!({"cell_list": []}))),
+            ("lte".into(), Ok(json!({"cell_list": []}))),
+        ]);
+        let page = crate::features::page("neighbors", &empty);
+        assert!(page.table.rows.is_empty());
+        assert!(page.content.contains("暂无邻区数据"));
+
+        let populated = Data::from([
+            (
+                "nr".into(),
+                Ok(json!({"cell_list": [{"band": "n78", "pci": 101, "earfcn": 627264, "rsrp": -92}]})),
+            ),
+            ("lte".into(), Ok(json!({"cell_list": []}))),
+        ]);
+        let page = crate::features::page("neighbors", &populated);
+        assert_eq!(page.table.rows.len(), 1);
+        assert!(page.content.is_empty());
     }
 }

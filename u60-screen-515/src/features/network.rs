@@ -86,17 +86,23 @@ pub fn page(id: &str, readings: &Data) -> Page {
             p.note=crate::i18n::tr("地址池填写完整 IPv4 地址。租期支持 3600、30m、12h、1d。更换网关后，客户端需要重新获取地址。").into();
         }
         "mobile-data" => {
+            let connected = mobile_data_connected(d["connect_status"].as_str());
+            let enable_val = match (flag(&d["enable"]), connected) {
+                (Some(false) | None, true) => json!(1),
+                _ => d["enable"].clone(),
+            };
+            p.fields
+                .push(bit("enable", crate::i18n::tr("蜂窝数据"), &enable_val));
             for (key, label) in [
-                ("enable", crate::i18n::tr("蜂窝数据")),
                 ("roam_enable", crate::i18n::tr("数据漫游")),
                 ("connect_mode", crate::i18n::tr("自动连接")),
             ] {
                 p.fields.push(bit(key, label, &d[key]));
             }
             let cs_zh = match d["connect_status"].as_str() {
-                Some("ipv4_ipv6_connected") => serde_json::json!("已连接（IPv4 + IPv6）"),
+                Some("ipv4_ipv6_connected") => serde_json::json!("已连接 (IPv4 + IPv6)"),
                 Some("ppp_connected" | "ipv4_connected" | "connected") => serde_json::json!("已连接"),
-                Some("ipv6_connected") => serde_json::json!("已连接（IPv6）"),
+                Some("ipv6_connected") => serde_json::json!("已连接 (IPv6)"),
                 Some("ppp_connecting" | "connecting") => serde_json::json!("正在连接"),
                 Some("ppp_disconnected" | "disconnected") => serde_json::json!("未连接"),
                 _ => d["connect_status"].clone(),
@@ -489,6 +495,20 @@ pub fn plan(id: &str, action: &str, p: &Page, readings: &Data) -> Result<Plan> {
     }
     Ok(plan)
 }
+fn mobile_data_connected(status: Option<&str>) -> bool {
+    matches!(
+        status,
+        Some(
+            "ipv4_ipv6_connected"
+                | "ppp_connected"
+                | "ipv4_connected"
+                | "ipv6_connected"
+                | "connected"
+                | "ppp_connecting"
+                | "connecting"
+        )
+    )
+}
 fn pool_start(d: &Value) -> Value {
     let s = &d["dhcp_start"];
     match (
@@ -693,6 +713,50 @@ mod tests {
                 .fields
                 .iter()
                 .all(|f| !f.available)
+        );
+    }
+    #[test]
+    fn mobile_data_reflects_connected_b31_quirk_and_still_disables_cleanly() {
+        let d = Data::from([(
+            "settings".into(),
+            Ok(json!({
+                "enable": 0,
+                "roam_enable": 0,
+                "connect_mode": 1,
+                "connect_status": "ipv4_ipv6_connected"
+            })),
+        )]);
+        let mut p = page("mobile-data", &d);
+        assert_eq!(p.field("enable").unwrap().value, "1");
+        assert!(
+            p.rows
+                .iter()
+                .any(|(k, v)| k == "连接状态" && v == "已连接 (IPv4 + IPv6)")
+        );
+        p.fields[0].value = "0".into();
+        let b = plan("mobile-data", "save", &p, &d).unwrap().requests[0]
+            .body
+            .clone()
+            .unwrap();
+        assert_eq!(
+            b,
+            json!({"cid":1,"enable":0,"roam_enable":0,"connect_mode":1,"connect_status":"disconnected"})
+        );
+        let disconnected = Data::from([(
+            "settings".into(),
+            Ok(json!({
+                "enable": 0,
+                "roam_enable": 0,
+                "connect_mode": 1,
+                "connect_status": "disconnected"
+            })),
+        )]);
+        assert_eq!(
+            page("mobile-data", &disconnected)
+                .field("enable")
+                .unwrap()
+                .value,
+            "0"
         );
     }
     #[test]

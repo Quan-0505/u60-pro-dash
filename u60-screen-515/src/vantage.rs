@@ -278,6 +278,7 @@ impl Panel {
 
     pub fn follow_link(&mut self, ui: &Screen) {
         if self.deck.follow_link(ui.get_view() != 0) {
+            ui.set_vantage_shade_dragging(false);
             ui.set_vantage_shade_y(-480.0);
             ui.set_vantage_shade_target(-480.0);
             ui.set_vantage_page(self.deck.page());
@@ -382,13 +383,23 @@ impl Panel {
     pub fn sync_subpage(&mut self, ui: &Screen) {
         self.sync_theme(ui);
         if self.failed || ui.get_vantage_classic() { return; }
+        let page = self.deck.page();
+        if ui.get_vantage_page() != page {
+            ui.set_vantage_page(page);
+        }
+        if page != SHADE && !ui.get_vantage_shade_dragging() && ui.get_vantage_shade_target() > -1.0 {
+            ui.set_vantage_shade_target(-480.0);
+            if ui.get_vantage_shade_y() > -479.0 {
+                ui.set_vantage_animating(true);
+            }
+        }
         let Some(mut bf)=self.last.clone() else { return };
         bf.theme = wallpaper(ui.global::<Palette>().get_dark(), self.night);
         self.sync_bar(ui, &bf);
         // Keep pull-down shade fresh for top-bar pull from any subpage.
         let stamp = ui.get_lock_clock().to_string();
         bf.brightness = ui.get_brightness().clamp(10, 100);
-        let _ = self.paint_slot(ui, &bf, SHADE as usize, &stamp, self.deck.page() == SHADE);
+        let _ = self.paint_slot(ui, &bf, SHADE as usize, &stamp, page == SHADE);
     }
     pub fn clear(&mut self,ui:&Screen) {
         if self.last.take().is_some(){
@@ -409,6 +420,10 @@ impl Panel {
         self.perf_copy_us = 0;
         self.perf_dirty_us = 0;
         self.perf_count = 0;
+        ui.set_vantage_dragging(false);
+        ui.set_vantage_shade_dragging(false);
+        ui.set_vantage_lock_dragging(false);
+        ui.set_vantage_sub_dragging(false);
         ui.set_vantage_animating(false);
         ui.set_vantage_page_x(0.0);
         ui.set_vantage_shade_y(-480.0);
@@ -435,6 +450,10 @@ impl Panel {
         }
         if locked {
             self.deck = Deck::default();
+            ui.set_vantage_dragging(false);
+            ui.set_vantage_shade_dragging(false);
+            ui.set_vantage_lock_dragging(false);
+            ui.set_vantage_sub_dragging(false);
             ui.set_vantage_home_page(HOME);
             ui.set_vantage_page_x(0.0);
             ui.set_vantage_shade_y(-480.0);
@@ -455,6 +474,12 @@ impl Panel {
                 }
             } else if (0..=2).contains(&self.deck.page()) {
                 ui.set_vantage_home_page(self.deck.page());
+                if !ui.get_vantage_shade_dragging() && ui.get_vantage_shade_target() > -1.0 {
+                    ui.set_vantage_shade_target(-480.0);
+                    if ui.get_vantage_shade_y() > -479.0 {
+                        ui.set_vantage_animating(true);
+                    }
+                }
             }
         }
         let Some(mut frame) = self.last.clone() else { return };
@@ -979,14 +1004,30 @@ mod tests {
             ui.set_view(0);
             slint::platform::update_timers_and_animations();
         }
+        ui.set_wifi_expanded(true);
+        slint::platform::update_timers_and_animations();
+        swipe(150.,12.,0.,134.);
+        assert_eq!(ui.get_vantage_page(), 2);
+        assert!(ui.get_vantage_shade_y() <= -479.0);
+        assert!(ui.get_vantage_shade_target() <= -479.0);
+        assert!(!ui.get_vantage_shade_dragging());
+        ui.set_wifi_expanded(false);
+        slint::platform::update_timers_and_animations();
         swipe(150.,12.,0.,134.);render("shade-again")?;
-        // 从 Wi-Fi 页/下拉页进入二级管理页：验证 7.3.9 壁纸+顶栏就绪、二三级页实时切深浅色、左上角带返回键、返回后保留页码零闪烁
+        // 从 Wi-Fi 页/下拉页进入二级管理页：验证 7.3.9 壁纸+顶栏就绪、二三级页实时切深浅色、左上角带返回键、控制中心彻底收起、返回后保留页码零闪烁
         swipe(80.,420.,0.,0.);
         assert!(ui.get_vantage_animating() && ui.get_vantage_sub_x() > 10.0,"subpage push must animate slide-in");
         settle();
         assert_eq!(ui.get_view(), 1);
+        assert_eq!(ui.get_vantage_page(), 2);
+        assert!(ui.get_vantage_shade_y() <= -479.0);
+        assert!(!ui.get_vantage_shade_dragging());
         assert!(ui.get_vantage_sub_x().abs() < 0.5);
         assert!(ui.get_can_back());
+        swipe(160.,430.,0.,-140.);
+        assert_eq!(ui.get_vantage_page(), 2);
+        assert!(ui.get_vantage_shade_y() <= -479.0);
+        assert!(!ui.get_vantage_shade_dragging());
         assert!(ui.global::<Palette>().get_vantage_has_wallpaper());
         refresh(&sample);
         assert!(ui.get_vantage_has_statusbar());
@@ -1008,12 +1049,35 @@ mod tests {
             let dir=std::path::PathBuf::from(dir);
             platform::save_png(&dir.join("subpage-dark.png"),&platform::capture(&window,false))?;
         }
+        swipe(150.,12.,0.,120.);
+        settle();
+        assert_eq!(ui.get_vantage_page(), 4);
+        assert!(ui.get_vantage_shade_y().abs() < 0.5);
+        swipe(160.,300.,0.,-120.);
+        settle();
+        assert_eq!(ui.get_vantage_page(), 2);
+        assert!(ui.get_vantage_shade_y() <= -479.0);
         ui.invoke_back();
         slint::platform::update_timers_and_animations();
         assert_eq!(ui.get_view(), 0);
         assert!(ui.get_vantage_ready());
+        assert_eq!(ui.get_vantage_page(), 2);
+        assert!(ui.get_vantage_shade_y() <= -479.0);
+        ui.set_vantage_shade_y(0.0);
+        ui.set_vantage_shade_target(0.0);
+        slint::platform::update_timers_and_animations();
+        window.dispatch_event(WindowEvent::PointerPressed{position:LogicalPosition::new(160.,300.),button:PointerEventButton::Left});
+        window.dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(160.,280.)});
+        slint::platform::update_timers_and_animations();
+        assert!(ui.get_vantage_shade_dragging());
+        window.dispatch_event(WindowEvent::PointerMoved{position:LogicalPosition::new(160.,265.)});
+        window.dispatch_event(WindowEvent::PointerReleased{position:LogicalPosition::new(160.,265.),button:PointerEventButton::Left});
+        assert!(!ui.get_vantage_shade_dragging());
+        settle();
+        assert!(ui.get_vantage_shade_y() <= -479.0);
+        swipe(150.,12.,0.,134.);
+        settle();
         assert_eq!(ui.get_vantage_page(), 4);
-        // 点右 Bento 卡切入经典界面，再点顶部胶囊回新小屏
         swipe(240.,422.,0.,0.);
         assert!(ui.get_vantage_classic());
         assert!(!ui.get_vantage_ready());

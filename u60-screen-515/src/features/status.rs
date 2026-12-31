@@ -60,6 +60,14 @@ pub(super) fn signal_offline(signal: &Value) -> bool {
 pub(super) fn signal_metric(signal: &Value, key: &str, min: f64, max: f64) -> Option<f64> {
     number(&signal[key]).filter(|n| !signal_offline(signal) && (min..=max).contains(n))
 }
+pub(super) fn client_band(value: &Value) -> String {
+    match value.as_str().map(str::trim) {
+        Some(s) if s.eq_ignore_ascii_case("ethernet") || s.eq_ignore_ascii_case("wired") => {
+            crate::i18n::tr("有线").into()
+        }
+        _ => shown(value),
+    }
+}
 pub fn quantity(value: &Value, divisor: f64, unit: &str) -> String {
     number(value)
         .map(|n| format!("{:.1} {unit}", n / divisor))
@@ -111,13 +119,20 @@ pub fn page(id: &str, readings: &Data) -> Page {
                 "5G NR".into(),
                 "4G LTE".into(),
             ];
+            let has_rsrp = |prefix: &str| {
+                signal_metric(s, &format!("{prefix}_rsrp"), -160., -20.).is_some()
+            };
+            let (has_nr, has_lte) = (has_rsrp("nr5g"), has_rsrp("lte"));
             for (suffix, label, min, max) in [
                 ("rsrp", "RSRP / dBm", -160., -20.),
                 ("rsrq", "RSRQ / dB", -50., 0.),
                 ("snr", "SINR / dB", -30., 60.),
                 ("rssi", "RSSI / dBm", -140., 0.),
             ] {
-                let value = |prefix| {
+                let value = |prefix, active: bool| {
+                    if suffix != "rsrp" && !active {
+                        return "—".into();
+                    }
                     signal_metric(s, &format!("{prefix}_{suffix}"), min, max)
                         .map(|v| format!("{v:.1}"))
                         .unwrap_or_else(|| "—".into())
@@ -125,8 +140,8 @@ pub fn page(id: &str, readings: &Data) -> Page {
                 p.table.rows.push(super::visual::row(
                     suffix,
                     label,
-                    value("nr5g"),
-                    value("lte"),
+                    value("nr5g", has_nr),
+                    value("lte", has_lte),
                     "",
                 ));
             }
@@ -232,19 +247,33 @@ pub fn page(id: &str, readings: &Data) -> Page {
                 if !net_op.is_empty() {
                     p.rows.push(("网络制式".into(), net_op));
                 }
-                let mut rf_parts = Vec::new();
+                let mut rf_line1 = Vec::new();
                 let radio = core_protocol::telemetry::Radio::read(sig);
                 if let Some(v) = radio.rsrp_dbm {
-                    rf_parts.push(format!("RSRP {:.0}", v));
-                }
-                if let Some(v) = radio.sinr_db {
-                    rf_parts.push(format!("SINR {:.1}", v));
+                    rf_line1.push(format!("RSRP {:.0}", v));
                 }
                 if let Some(v) = radio.rsrq_db {
-                    rf_parts.push(format!("RSRQ {:.0}", v));
+                    rf_line1.push(format!("RSRQ {:.0}", v));
                 }
-                if !rf_parts.is_empty() {
-                    p.rows.push(("主载波信号".into(), rf_parts.join(" · ")));
+                let rf_sinr = radio.sinr_db.map(|v| format!("SINR {:.1}", v));
+                let rf_text = match (rf_line1.is_empty(), rf_sinr) {
+                    (false, Some(sinr)) if rf_line1.len() == 2 => {
+                        format!("{}\n{sinr}", rf_line1.join(" · "))
+                    }
+                    (false, Some(sinr)) => {
+                        let joined = format!("{} · {sinr}", rf_line1[0]);
+                        if joined.len() <= 20 {
+                            joined
+                        } else {
+                            format!("{}\n{sinr}", rf_line1[0])
+                        }
+                    }
+                    (false, None) => rf_line1.join(" · "),
+                    (true, Some(sinr)) => sinr,
+                    (true, None) => String::new(),
+                };
+                if !rf_text.is_empty() {
+                    p.rows.push(("主载波信号".into(), rf_text));
                 }
                 let tac = text(&sig["lac_code"]);
                 let cid = if !text(&sig["nr5g_cell_id"]).is_empty() && text(&sig["nr5g_cell_id"]) != "0" {
@@ -269,7 +298,7 @@ pub fn page(id: &str, readings: &Data) -> Page {
                     let v = if dev.is_empty() {
                         addr.to_string()
                     } else {
-                        format!("{addr} ({dev})")
+                        format!("{addr}\n{dev}")
                     };
                     p.rows.push(("蜂窝 IPv4".into(), v));
                 }
@@ -327,6 +356,9 @@ pub fn page(id: &str, readings: &Data) -> Page {
                                 ("connected_seconds", crate::i18n::tr("在线时长")),
                             ],
                         );
+                        if let Some(row) = p.rows.iter_mut().find(|(k, _)| k == crate::i18n::tr("频段")) {
+                            row.1 = client_band(&device["band"]);
+                        }
                         if let Some(secs) = number(&device["connected_seconds"]).filter(|v| *v >= 0.0).map(|v| v as u64) {
                             let h = secs / 3600; let m = (secs % 3600) / 60;
                             if let Some(row) = p.rows.iter_mut().find(|(k, _)| k == crate::i18n::tr("在线时长")) {
@@ -371,7 +403,12 @@ pub fn page(id: &str, readings: &Data) -> Page {
                         crate::i18n::tr("当前已连接"),
                         &json!(devices.iter().filter(|v| v["connected"] == true).count()),
                     );
-                    p.row(crate::i18n::tr("数据来源完整"), &d["inventory_complete"]);
+                    let list_state = match flag(&d["inventory_complete"]) {
+                        Some(true) => crate::i18n::tr("完整").into(),
+                        Some(false) => crate::i18n::tr("部分来源缺失").into(),
+                        None => shown(&d["inventory_complete"]),
+                    };
+                    p.rows.push((crate::i18n::tr("列表状态").into(), list_state));
                     p.items = devices
                         .iter()
                         .filter_map(|v| {
@@ -383,7 +420,11 @@ pub fn page(id: &str, readings: &Data) -> Page {
                                 } else {
                                     text(&v["name"])
                                 },
-                                subtitle: format!("{} · {}", shown(&v["ipv4"]), shown(&v["band"])),
+                                subtitle: format!(
+                                    "{} · {}",
+                                    shown(&v["ipv4"]),
+                                    client_band(&v["band"])
+                                ),
                             })
                         })
                         .collect();
@@ -957,5 +998,76 @@ mod tests {
                 .iter()
                 .all(|c| c.raw.is_none())
         );
+    }
+    #[test]
+    fn signal_live_hides_zero_rsrq_when_rat_has_no_valid_rsrp() {
+        let sa_only = Data::from([(
+            "signal".into(),
+            Ok(json!({
+                "network_type": "SA",
+                "nr5g_rsrp": -88,
+                "nr5g_rsrq": -11,
+                "nr5g_snr": 16.5,
+                "lte_rsrp": 0,
+                "lte_rsrq": 0,
+                "lte_snr": 0,
+                "lte_rssi": 0
+            })),
+        )]);
+        let p = page("signal-live", &sa_only);
+        assert_eq!(p.table.rows[0].first, "-88.0");
+        assert_eq!(p.table.rows[0].second, "—");
+        assert_eq!(p.table.rows[1].first, "-11.0");
+        assert_eq!(p.table.rows[1].second, "—");
+        assert_eq!(p.table.rows[2].second, "—");
+        assert_eq!(p.table.rows[3].second, "—");
+    }
+    #[test]
+    fn clients_localize_ethernet_and_inventory_status_and_carriers_wrap_cleanly() {
+        let clients_data = Data::from([(
+            "clients".into(),
+            Ok(json!({
+                "inventory_complete": true,
+                "devices": [{
+                    "mac": "aa:bb:cc:dd:ee:01",
+                    "name": "PC",
+                    "ipv4": "198.51.100.2",
+                    "connected": true,
+                    "band": "Ethernet"
+                }]
+            })),
+        )]);
+        let list = crate::features::page("clients", &clients_data);
+        assert!(list.rows.iter().any(|(k, v)| k == "列表状态" && v == "完整"));
+        assert_eq!(list.table.rows[0].detail, "198.51.100.2 · 有线");
+        let mut detail_data = clients_data;
+        detail_data.insert("__selection".into(), Ok(json!("aa:bb:cc:dd:ee:01")));
+        let detail = crate::features::page("clients", &detail_data);
+        assert!(detail.rows.iter().any(|(k, v)| k == "频段" && v == "有线"));
+
+        let ca_data = Data::from([
+            (
+                "signal".into(),
+                Ok(json!({
+                    "network_type": "SA",
+                    "nr5g_rsrp": -93,
+                    "nr5g_rsrq": -12,
+                    "nr5g_snr": 14.2
+                })),
+            ),
+            (
+                "wan".into(),
+                Ok(json!({
+                    "l3_device": "rmnet_data0",
+                    "ipv4-address": [{"address": "203.0.113.100"}]
+                })),
+            ),
+        ]);
+        let ca = page("carriers", &ca_data);
+        let rf = ca.rows.iter().find(|(k, _)| k == "主载波信号").unwrap().1.as_str();
+        assert_eq!(rf, "RSRP -93 · RSRQ -12\nSINR 14.2");
+        assert!(!rf.lines().any(|line| line.trim_start().starts_with('·')));
+        let ip = ca.rows.iter().find(|(k, _)| k == "蜂窝 IPv4").unwrap().1.as_str();
+        assert_eq!(ip, "203.0.113.100\nrmnet_data0");
     }
 }

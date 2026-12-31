@@ -61,6 +61,10 @@ export component Screen inherits Window {
     in-out property <bool> vantage-lock-dragging: false;
     in-out property <bool> vantage-sub-dragging: false;
     in-out property <bool> vantage-animating: false;
+    property <bool> shade-allowed: !root.asleep && !root.locked && !root.pin-visible &&
+        !root.power-menu-visible && !root.editor-visible && !root.choice-visible &&
+        !root.confirm-visible && !root.wifi-expanded && root.message == "";
+    property <bool> shade-overlay-tracking: false;
     in-out property <bool> feature-controls-first: false;
     callback vantage-motion(float,float,float,float);
     callback vantage-bar-gesture(float,float,float,float);
@@ -259,7 +263,22 @@ export component Screen inherits Window {
     callback activity;
     callback scenario;
     callback exit;
+    function reset-drag() {
+        root.vantage-dragging = false;
+        root.vantage-shade-dragging = false;
+        root.vantage-lock-dragging = false;
+        root.vantage-sub-dragging = false;
+        root.shade-overlay-tracking = false;
+        if root.vantage-page != 4 && root.vantage-shade-y > -479.0 {
+            root.vantage-shade-target = -480.0;
+            root.vantage-animating = true;
+        }
+    }
     changed page-revision => { scroll.content-y = 0px; }
+    changed view => { root.reset-drag(); }
+    changed shade-allowed => { if !root.shade-allowed { root.reset-drag(); } }
+    changed vantage-classic => { if root.vantage-classic { root.reset-drag(); } }
+    changed vantage-ready => { if !root.vantage-ready { root.reset-drag(); } }
     changed asleep => { if root.asleep { focus.focus(); } }
     changed editor-visible => { if !root.editor-visible { focus.focus(); } }
     focus := FocusScope {
@@ -294,7 +313,7 @@ export component Screen inherits Window {
         if !root.vantage-classic && root.vantage-has-statusbar && !root.asleep && !root.locked && !root.pin-visible: Rectangle {
             x: 0px; y: 0px; width: 320px; height: 28px;
             Image { width: 320px; height: 28px; source: root.vantage-statusbar; image-fit: fill; }
-            TouchArea {
+            if root.shade-allowed: TouchArea {
                 property <length> bx;
                 property <length> by;
                 property <bool> tracking: false;
@@ -305,11 +324,11 @@ export component Screen inherits Window {
                         self.by = self.mouse-y;
                         self.tracking = true;
                         self.pulling = false;
-                        root.vantage-shade-dragging = true;
                     } else if event.kind == PointerEventKind.move && self.tracking {
                         if !self.pulling && (self.mouse-y - self.by) > 10px &&
                            (self.mouse-y - self.by) > abs(self.mouse-x - self.bx) {
                             self.pulling = true;
+                            root.vantage-shade-dragging = true;
                         }
                         if self.pulling {
                             root.vantage-shade-y = clamp(-480 + (self.mouse-y - self.by) / 1px, -480, 0);
@@ -318,11 +337,7 @@ export component Screen inherits Window {
                         self.tracking = false;
                         self.pulling = false;
                         root.vantage-shade-dragging = false;
-                        if (self.mouse-y - self.by) >= 34px &&
-                           (self.mouse-y - self.by) > abs(self.mouse-x - self.bx) {
-                            root.vantage-shade-target = 0.0;
-                            root.vantage-animating = true;
-                        } else if root.vantage-shade-y > -479.0 {
+                        if root.vantage-shade-y > -479.0 {
                             root.vantage-shade-target = -480.0;
                             root.vantage-animating = true;
                         }
@@ -790,10 +805,8 @@ export component Screen inherits Window {
             background: Palette.rim;
         }
         // Subpage left-edge swipe-right back gesture with live page tracking.
-        if root.view != 0 && root.vantage-ready && !root.vantage-classic && !root.asleep && !root.locked &&
-           !root.pin-visible && !root.wifi-expanded && !root.choice-visible &&
-           !root.confirm-visible && !root.editor-visible && !root.power-menu-visible &&
-           root.message == "" && root.vantage-shade-y <= -479.0: TouchArea {
+        if root.view != 0 && root.vantage-ready && !root.vantage-classic &&
+           root.shade-allowed && root.vantage-shade-y <= -479.0: TouchArea {
             x: 0px; y: 68px; width: 22px; height: 406px;
             property <length> sx;
             property <length> sy;
@@ -883,7 +896,7 @@ export component Screen inherits Window {
                     }
                 }
             }
-            if root.vantage-page != 4: TouchArea {
+            if root.vantage-page != 4 && root.shade-allowed: TouchArea {
                 property <length> first-x;
                 property <length> first-y;
                 property <float> start-px: 0.0;
@@ -919,13 +932,15 @@ export component Screen inherits Window {
                         root.vantage-shade-dragging = false;
                         if (self.first-y < 76px && (self.mouse-y - self.first-y) >= 45px &&
                             abs(self.mouse-y - self.first-y) > abs(self.mouse-x - self.first-x)) {
-                            if root.vantage-shade-y <= -479.0 {
-                                root.vantage-shade-y = clamp(-480 + (self.mouse-y - self.first-y) / 1px, -480, 0);
+                            if root.vantage-shade-y > -479.0 {
+                                root.vantage-shade-target = -480.0;
+                                root.vantage-animating = true;
                             }
-                            root.vantage-shade-target = 0.0;
-                            root.vantage-animating = true;
                             root.vantage-motion(self.first-x / 1px, self.first-y / 1px,
                                 (self.mouse-x - self.first-x) / 1px, (self.mouse-y - self.first-y) / 1px);
+                            if root.vantage-page == 4 && root.vantage-shade-y <= -479.0 {
+                                root.vantage-shade-y = clamp(-480 + (self.mouse-y - self.first-y) / 1px, -480, 0);
+                            }
                         } else if self.gmode == 2 {
                             root.vantage-shade-target = -480.0;
                             root.vantage-animating = true;
@@ -966,7 +981,7 @@ export component Screen inherits Window {
         }
         // Pull-down Control Center overlay: zero full-screen alpha blend for maximum 60 FPS throughput.
         if root.vantage-ready && !root.vantage-classic && !root.asleep && !root.locked && !root.pin-visible &&
-           (root.vantage-page == 4 || root.vantage-shade-y > -479.0): Rectangle {
+           (root.vantage-page == 4 || root.vantage-shade-y > -479.0 || root.shade-overlay-tracking): Rectangle {
             width: parent.width; height: parent.height;
             clip: true;
             Image {
@@ -977,9 +992,13 @@ export component Screen inherits Window {
                 x: 0px; y: (root.vantage-shade-y + 478) * 1px; width: 320px; height: 2px;
                 background: Palette.rim;
             }
-            if root.vantage-page == 4 || root.vantage-shade-y > -16.0: TouchArea {
+            if root.shade-overlay-tracking ||
+               (!root.vantage-shade-dragging &&
+                (root.vantage-page == 4 ||
+                 (root.vantage-shade-y > -479.0 && (!root.vantage-animating || root.vantage-shade-target > -1.0)))): TouchArea {
                 property <length> sx;
                 property <length> sy;
+                property <float> start-y: 0.0;
                 property <int> smode: 0;
                 property <int> last-bright: -1;
                 property <bool> tracking: false;
@@ -987,9 +1006,11 @@ export component Screen inherits Window {
                     if event.kind == PointerEventKind.down {
                         self.sx = self.mouse-x;
                         self.sy = self.mouse-y;
+                        self.start-y = root.vantage-shade-y;
                         self.smode = 0;
                         self.last-bright = root.brightness;
                         self.tracking = true;
+                        root.shade-overlay-tracking = true;
                         root.vantage-shade-dragging = true;
                     } else if event.kind == PointerEventKind.move && self.tracking {
                         if self.smode == 0 && (abs(self.mouse-x - self.sx) >= 6px || abs(self.mouse-y - self.sy) >= 6px) {
@@ -1009,10 +1030,11 @@ export component Screen inherits Window {
                                 root.vantage-brightness-live(self.last-bright);
                             }
                         } else if self.smode == 2 {
-                            root.vantage-shade-y = clamp((self.mouse-y - self.sy) / 1px, -480, 0);
+                            root.vantage-shade-y = clamp(self.start-y + (self.mouse-y - self.sy) / 1px, -480, 0);
                         }
                     } else if event.kind == PointerEventKind.up && self.tracking {
                         self.tracking = false;
+                        root.shade-overlay-tracking = false;
                         root.vantage-shade-dragging = false;
                         if (self.mouse-y - self.sy) <= -45px &&
                            abs(self.mouse-y - self.sy) > abs(self.mouse-x - self.sx) {
@@ -1020,11 +1042,17 @@ export component Screen inherits Window {
                             root.vantage-animating = true;
                             root.vantage-motion(self.sx / 1px, self.sy / 1px,
                                 (self.mouse-x - self.sx) / 1px, (self.mouse-y - self.sy) / 1px);
+                            if root.vantage-page == 4 {
+                                root.vantage-shade-target = 0.0;
+                            }
                         } else if self.smode == 2 {
-                            root.vantage-shade-target = 0.0;
+                            root.vantage-shade-target = root.vantage-page == 4 ? 0.0 : -480.0;
                             root.vantage-animating = true;
                         } else {
-                            if root.vantage-shade-y < -0.5 {
+                            if root.vantage-page != 4 {
+                                root.vantage-shade-target = -480.0;
+                                root.vantage-animating = true;
+                            } else if root.vantage-shade-y < -0.5 {
                                 root.vantage-shade-target = 0.0;
                                 root.vantage-animating = true;
                             }
@@ -1035,8 +1063,9 @@ export component Screen inherits Window {
                     } else if event.kind == PointerEventKind.cancel {
                         self.tracking = false;
                         self.smode = 0;
+                        root.shade-overlay-tracking = false;
                         root.vantage-shade-dragging = false;
-                        root.vantage-shade-target = 0.0;
+                        root.vantage-shade-target = root.vantage-page == 4 ? 0.0 : -480.0;
                         root.vantage-animating = true;
                     }
                 }

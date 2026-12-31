@@ -120,7 +120,15 @@ fn partial_vpn_and_dual_stc_endpoint_transitions() {
     assert!(plan("stc", "enable", &form, &stc).is_err());
     assert!(!page("stc", &stc).content.contains("5.15"));
     stc.insert("status".into(), Err(Error::Unsupported));
-    assert!(page("stc", &stc).content.contains("5.15"));
+    assert_eq!(
+        page("stc", &stc).content,
+        "当前 5.15 固件未开放 STC 智能选网，\n该功能仅支持 7.3.9 固件。"
+    );
+    let domain_unsupported = Data::from([("rules".into(), Err(Error::Unsupported))]);
+    assert_eq!(
+        page("domain", &domain_unsupported).content,
+        "当前 5.15 固件未开放域名过滤。"
+    );
 }
 
 #[test]

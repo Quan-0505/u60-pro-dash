@@ -231,8 +231,21 @@ impl Telemetry {
                     max = max.max(*v);
                 }
             }
-            chart.lower = axis(min);
-            chart.upper = axis(max);
+            if let Some(v) = chart.raw {
+                min = min.min(v);
+                max = max.max(v);
+            }
+            if chart.unit == "Mbps" {
+                let lower_tenths = min.div_euclid(100);
+                let upper_tenths = (max + 99).div_euclid(100).max(lower_tenths + 1);
+                min = lower_tenths * 100;
+                max = upper_tenths * 100;
+                chart.lower = format!("{:.1}", lower_tenths as f64 / 10.);
+                chart.upper = format!("{:.1}", upper_tenths as f64 / 10.);
+            } else {
+                chart.lower = axis_bound(min, false);
+                chart.upper = axis_bound(max, true);
+            }
             chart.samples = points.iter().filter(|(_, v)| v.is_some()).count();
             let mut last = None;
             for (at, value) in points {
@@ -268,12 +281,25 @@ impl Telemetry {
         }
     }
 }
-fn axis(value: i64) -> String {
-    let v = value as f64 / 1000.;
-    if v.abs() >= 10. || v.fract() == 0. {
-        format!("{v:.0}")
+fn axis_bound(value: i64, ceil: bool) -> String {
+    if value.abs() >= 10_000 {
+        let whole = if ceil {
+            (value + 999).div_euclid(1000)
+        } else {
+            value.div_euclid(1000)
+        };
+        format!("{whole}")
+    } else if value % 1000 == 0 {
+        format!("{}", value / 1000)
     } else {
-        format!("{v:.1}")
+        let tenths = if ceil {
+            (value + 99).div_euclid(100)
+        } else {
+            value.div_euclid(100)
+        };
+        let sign = if tenths < 0 { "-" } else { "" };
+        let abs = tenths.unsigned_abs();
+        format!("{sign}{}.{}", abs / 10, abs % 10)
     }
 }
 
@@ -382,5 +408,29 @@ mod tests {
         history.decorate(&mut chart, now + Duration::from_secs(130));
         assert_eq!(chart[0].samples, 1);
         assert!(!chart[0].path.contains('L'));
+    }
+    #[test]
+    fn traffic_range_covers_current_rate_and_keeps_uniform_decimals() {
+        let now = Instant::now();
+        let mut history = Telemetry::default();
+        let initial = Data::from([(
+            "traffic".into(),
+            Ok(json!({"real_rx_speed": 250_000, "real_tx_speed": 25_000})),
+        )]);
+        let mut pair = charts("traffic", &initial);
+        history.record(&pair, &["traffic".into()], now);
+        // Simulate a 2.1 Mbps instantaneous burst within the 2s throttle window.
+        let burst = Data::from([(
+            "traffic".into(),
+            Ok(json!({"real_rx_speed": 262_500, "real_tx_speed": 25_000})),
+        )]);
+        pair = charts("traffic", &burst);
+        assert!(!history.record(&pair, &["traffic".into()], now + Duration::from_millis(500)));
+        history.decorate(&mut pair, now + Duration::from_millis(500));
+        assert_eq!(pair[0].value, "2.1");
+        assert_eq!(pair[0].lower, "0.0");
+        assert_eq!(pair[0].upper, "2.1");
+        assert_eq!(pair[1].lower, "0.0");
+        assert_eq!(pair[1].upper, "1.0");
     }
 }

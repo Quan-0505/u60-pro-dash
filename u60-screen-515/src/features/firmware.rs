@@ -19,7 +19,7 @@ pub(super) fn fallback(source: CapabilitySet, id: &str, reason: Reason, readings
     }
     match (id, reason) {
         ("upnp" | "qos", Reason::Unsupported) => {
-            page.row("功能状态", &json!("当前 5.15 固件未开放此开关"));
+            page.row("功能状态", &json!("当前 5.15 固件未开放"));
             page.note = if id == "upnp" {
                 "当前固件未开放 UPnP 管理开关，如需端口转发请前往「端口转发」页面配置。"
             } else {
@@ -28,11 +28,11 @@ pub(super) fn fallback(source: CapabilitySet, id: &str, reason: Reason, readings
             .into();
         }
         ("domain", Reason::Unsupported) => {
-            page.content = "当前 5.15 原厂固件未开放域名过滤接口。".into();
+            page.content = "当前 5.15 固件未开放域名过滤。".into();
         }
         ("stc", Reason::Unsupported) => {
             page.content =
-                "当前 5.15 原厂固件未提供 STC 智能选网接口（该功能仅 7.3.9 固件支持）。".into();
+                "当前 5.15 固件未开放 STC 智能选网，\n该功能仅支持 7.3.9 固件。".into();
         }
         (_, Reason::Unsupported) => page.content = Error::Unsupported.message().into(),
         (_, Reason::Missing) => {

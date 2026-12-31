@@ -505,7 +505,7 @@ mod tests {
             ),
             (
                 "wan".into(),
-                Ok(json!({"l3_device": "rmnet_data0", "ipv4-address": [{"address": "10.0.0.100", "mask": 29}]})),
+                Ok(json!({"l3_device": "rmnet_data0", "ipv4-address": [{"address": "203.0.113.100", "mask": 29}]})),
             ),
             ("sim".into(), Ok(json!({"sim_iccid": "89860000000000000001"}))),
             ("imei".into(), Ok(json!({"imei": "860000000000001"}))),
@@ -521,7 +521,7 @@ mod tests {
         assert!(p1.rows.iter().any(|(k, v)| k == "聚合状态" && v.contains("1CC")));
         assert!(p1.rows.iter().any(|(k, v)| k == "聚合总带宽" && v == "100 MHz"));
         assert!(p1.rows.iter().any(|(k, v)| k == "TAC / CellID" && v == "100001 / 123456789"));
-        assert!(p1.rows.iter().any(|(k, v)| k == "蜂窝 IPv4" && v == "10.0.0.100 (rmnet_data0)"));
+        assert!(p1.rows.iter().any(|(k, v)| k == "蜂窝 IPv4" && v == "203.0.113.100\nrmnet_data0"));
 
         // Case 2: 2CC NR SA carrier aggregation (PCC + SCC1)
         let dual = Data::from([(

@@ -72,17 +72,20 @@ impl Chrome {
             .map(|value| (value, Instant::now()));
         true
     }
-    pub fn clock(&mut self, ui: &Screen, locale: Locale) {
-        if ui.get_asleep() || !ui.get_locked() || ui.get_demo() {
-            return;
-        }
+    pub fn clock(&mut self, ui: &Screen, locale: Locale) -> bool {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs();
+        self.clock_at(ui, locale, now)
+    }
+    pub(crate) fn clock_at(&mut self, ui: &Screen, locale: Locale, now: u64) -> bool {
+        if ui.get_asleep() || ui.get_demo() {
+            return false;
+        }
         let key = (now / 60, locale);
         if self.clock_key == Some(key) {
-            return;
+            return false;
         }
         self.clock_key = Some(key);
         let timestamp = now as libc::time_t;
@@ -106,6 +109,7 @@ impl Chrome {
             ui.set_lock_clock("—:—".into());
             ui.set_lock_date(crate::i18n::tr("设备时间未就绪").into());
         }
+        true
     }
     pub fn tick(&mut self, ui: &Screen, agent: &Agent, snapshot: &Snapshot) {
         let now = Instant::now();
@@ -307,5 +311,34 @@ mod tests {
         assert_eq!(date_label(11, 6, 5, Locale::Japanese), "11月6日 · 金曜日");
         assert_eq!(date_label(11, 6, 5, Locale::Korean), "11월 6일 · 금요일");
         assert_eq!(date_label(0, 6, 5, Locale::Traditional), "—");
+    }
+    #[test]
+    fn clock_updates_across_minutes_while_unlocked_and_respects_sleep_and_demo() {
+        let _window = crate::platform::install().ok();
+        let ui = Screen::new().unwrap();
+        let mut chrome = Chrome::default();
+        ui.set_demo(false);
+        ui.set_asleep(false);
+        ui.set_locked(false);
+        let base = 1_767_139_200;
+        assert!(chrome.clock_at(&ui, Locale::Simplified, base));
+        let first = ui.get_lock_clock().to_string();
+        assert_ne!(first, "—:—");
+        assert!(!chrome.clock_at(&ui, Locale::Simplified, base + 30));
+        assert_eq!(ui.get_lock_clock().as_str(), first);
+        assert!(chrome.clock_at(&ui, Locale::Simplified, base + 60));
+        let second = ui.get_lock_clock().to_string();
+        assert_ne!(second, first);
+        assert_ne!(second, "—:—");
+        ui.set_asleep(true);
+        assert!(!chrome.clock_at(&ui, Locale::Simplified, base + 120));
+        assert_eq!(ui.get_lock_clock().as_str(), second);
+        ui.set_asleep(false);
+        ui.set_demo(true);
+        assert!(!chrome.clock_at(&ui, Locale::Simplified, base + 120));
+        assert_eq!(ui.get_lock_clock().as_str(), second);
+        ui.set_demo(false);
+        assert!(chrome.clock_at(&ui, Locale::Simplified, base + 120));
+        assert_ne!(ui.get_lock_clock().as_str(), second);
     }
 }

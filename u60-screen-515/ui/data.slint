@@ -13,14 +13,19 @@ export component ReadingTable inherits Rectangle {
     body := VerticalLayout {
         padding-left: 12px; padding-right: 12px; padding-top: 4px; padding-bottom: 4px; spacing: 0px;
         for row[index] in root.rows: Rectangle {
+            property <length> key-w: max(64px, min(96px, key-measure.preferred-width + 2px));
+            property <length> val-w: max(0px, self.width - self.key-w - 8px);
             height: max(38px, max(key.preferred-height, val.preferred-height) + 16px);
+            key-measure := Label { visible: false; text: row.label; font-size: 12px; }
+            val-measure := Label { visible: false; text: row.value; font-size: 14px; }
             key := Label {
-                x: 0px; y: 8px; width: 106px; height: self.preferred-height;
+                x: 0px; y: 8px; width: parent.key-w; height: self.preferred-height;
                 text: row.label; horizontal-alignment: left; font-size: 12px; color: Palette.muted; wrap: word-wrap; overflow: clip;
             }
             val := Label {
-                x: 116px; y: 8px; width: parent.width - 116px; height: self.preferred-height;
-                text: row.value; font-size: 14px; wrap: char-wrap; overflow: clip; horizontal-alignment: right;
+                x: parent.key-w + 8px; y: 8px; width: parent.val-w; height: self.preferred-height;
+                text: row.value; font-size: val-measure.preferred-width > parent.val-w ? 13px : 14px;
+                wrap: char-wrap; overflow: clip; horizontal-alignment: right;
             }
             if index < root.rows.length - 1: Rectangle { y: parent.height - 1px; width: parent.width; height: 1px; background: Palette.line; }
         }
@@ -33,22 +38,39 @@ export component TrendCard inherits Rectangle {
     property <TrendPlot> graph: root.data.graph[0];
     height: 132px; background: Palette.surface; border-radius: Palette.vantage-mode ? 16px : 10px; border-width: Palette.vantage-mode ? 1px : 0px; border-color: Palette.rim;
     Label { x: 12px; y: 9px; width: root.width - 24px; height: 19px; text: root.data.label; horizontal-alignment: left; font-size: 13px; color: Palette.muted; }
-    reading := Label { x: 12px; y: 29px; width: min(155px, self.preferred-width); height: 32px; text: root.value; font-size: 26px; font-weight: 650; color: Palette.accent-ink; horizontal-alignment: left; }
-    Label { x: reading.x + reading.width + 5px; y: 42px; width: 42px; text: root.data.unit; font-size: 12px; color: Palette.muted; horizontal-alignment: left; }
+    reading := Label { x: 12px; y: 29px; width: min(124px, self.preferred-width); height: 32px; text: root.value; font-size: 26px; font-weight: 650; color: Palette.accent-ink; horizontal-alignment: left; }
+    Label { x: reading.x + reading.width + 5px; y: 42px; width: 38px; text: root.data.unit; font-size: 12px; color: Palette.muted; horizontal-alignment: left; }
     plot := Rectangle {
         x: 12px; y: 60px; width: root.width - 24px; height: 48px; clip: true;
-        for level in [0, 1, 2]: Rectangle { y: 2px + level * 22px; width: parent.width; height: 1px; background: Palette.line; }
+        for level in [0, 1, 2]: Rectangle {
+            visible: level != 1 || root.graph.samples >= 2;
+            y: 2px + level * 22px; width: parent.width; height: 1px; background: Palette.line;
+        }
         if root.graph.path != "": Path {
             width: parent.width; height: parent.height; commands: root.graph.path;
             viewbox-width: 264; viewbox-height: 60; fit: fill;
             stroke: Palette.accent-ink; stroke-width: 2px; stroke-line-cap: round; stroke-line-join: round;
         }
-        if root.graph.samples < 2: Label {
-            text: root.value == "—" ? @tr("暂无有效读数") : @tr("正在积累趋势");
-            font-size: 12px; color: Palette.muted; horizontal-alignment: center; vertical-alignment: center;
+        if root.graph.samples < 2: Rectangle {
+            width: min(parent.width - 16px, hint.preferred-width + 20px);
+            height: 22px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 11px;
+            background: Palette.surface-alt;
+            border-width: 1px;
+            border-color: Palette.rim;
+            hint := Label {
+                text: root.value == "—" ? @tr("暂无有效读数") : @tr("正在积累趋势");
+                font-size: 12px; color: Palette.muted; horizontal-alignment: center; vertical-alignment: center;
+            }
         }
     }
-    Label { x: root.width - 92px; y: 32px; width: 80px; height: 27px; text: root.graph.lower + "–" + root.graph.upper; color: Palette.muted; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+    Label {
+        x: root.width - 116px; y: 32px; width: 104px; height: 27px;
+        text: root.graph.lower != "" || root.graph.upper != "" ? root.graph.lower + " ~ " + root.graph.upper : "";
+        color: Palette.muted; font-size: 12px; horizontal-alignment: right; vertical-alignment: center;
+    }
     Label { x: 12px; y: 114px; text: @tr("−2 分钟"); color: Palette.muted; font-size: 12px; }
     Label { x: root.width - 100px; y: 114px; width: 88px; text: @tr("当前"); color: Palette.muted; font-size: 12px; horizontal-alignment: right; }
 }
@@ -78,19 +100,29 @@ export component DataTable inherits Rectangle {
     callback selected(string);
     height: 38px + root.rows.length * 44px;
     background: Palette.surface; border-radius: Palette.vantage-mode ? 16px : 10px; border-width: Palette.vantage-mode ? 1px : 0px; border-color: Palette.rim;
-    property <length> left-width: root.width * 0.44;
-    property <length> cell-width: (root.width - self.left-width - 24px) / 2;
-    Label { x: 12px; y: 10px; width: root.left-width - 8px; text: root.name; horizontal-alignment: left; font-size: 12px; color: Palette.muted; }
+    property <bool> has-target: root.rows.length > 0 && root.rows[0].target != "";
+    property <length> arrow-pad: self.has-target ? 14px : 0px;
+    property <length> content-width: max(0px, root.width - 24px - self.arrow-pad);
+    property <length> left-width: self.content-width * 0.46;
+    property <length> cell-width: (self.content-width - self.left-width) / 2;
+    Label { x: 12px; y: 10px; width: root.left-width - 6px; text: root.name; horizontal-alignment: left; font-size: 12px; color: Palette.muted; }
     Label { x: root.left-width + 12px; y: 10px; width: root.cell-width - 4px; text: root.first; font-size: 12px; color: Palette.muted; horizontal-alignment: right; }
     Label { x: root.left-width + root.cell-width + 12px; y: 10px; width: root.cell-width - 4px; text: root.second; font-size: 12px; color: Palette.muted; horizontal-alignment: right; }
     for row[index] in root.rows: Rectangle {
         x: 12px; y: 38px + index * 44px; width: root.width - 24px; height: 44px;
         background: touch.pressed && row.target != "" ? Palette.line : transparent;
         Rectangle { x: 0px; y: 0px; width: parent.width; height: 1px; background: Palette.line; }
-        Label { x: 0px; y: row.detail == "" ? 0px : 3px; width: root.left-width - 8px; height: row.detail == "" ? 44px : 20px; text: row.name; horizontal-alignment: left; font-size: 13px; vertical-alignment: center; color: row.target == "" ? Palette.text : Palette.accent-ink; }
-        if row.detail != "": Label { x: 0px; y: 23px; width: parent.width; height: 18px; text: row.detail; horizontal-alignment: left; font-size: 11px; color: Palette.muted; }
+        Label { x: 0px; y: row.detail == "" ? 0px : 3px; width: root.left-width - 6px; height: row.detail == "" ? 44px : 20px; text: row.name; horizontal-alignment: left; font-size: 13px; vertical-alignment: center; color: row.target == "" ? Palette.text : Palette.accent-ink; }
+        if row.detail != "": Label { x: 0px; y: 23px; width: parent.width - (row.target != "" ? 14px : 0px); height: 18px; text: row.detail; horizontal-alignment: left; font-size: 11px; color: Palette.muted; }
         Label { x: root.left-width; y: row.detail == "" ? 0px : 3px; width: root.cell-width - 4px; height: row.detail == "" ? 44px : 20px; text: row.first; font-size: 13px; vertical-alignment: center; horizontal-alignment: right; }
-        Label { x: root.left-width + root.cell-width; y: row.detail == "" ? 0px : 3px; width: root.cell-width - 4px; height: row.detail == "" ? 44px : 20px; text: row.second; font-size: 13px; vertical-alignment: center; horizontal-alignment: right; }
+        Label { x: root.left-width + root.cell-width; y: row.detail == "" ? 0px : 3px; width: root.cell-width - 4px - (!root.has-target && row.target != "" ? 14px : 0px); height: row.detail == "" ? 44px : 20px; text: row.second; font-size: 13px; vertical-alignment: center; horizontal-alignment: right; }
+        if row.target != "": Path {
+            x: parent.width - 7px; y: (parent.height - 10px) / 2; width: 6px; height: 10px;
+            viewbox-width: 8; viewbox-height: 14;
+            commands: "M 1.5 2 L 6.5 7 L 1.5 12";
+            stroke: touch.pressed ? Palette.accent-ink : Palette.muted;
+            stroke-width: 1.6px; stroke-line-cap: round; stroke-line-join: round;
+        }
         touch := TouchArea { enabled: row.target != ""; accessible-role: button; accessible-label: row.name; clicked => { root.selected(row.target); } }
     }
 }
